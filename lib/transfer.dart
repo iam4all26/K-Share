@@ -101,6 +101,15 @@ File _freeFile(String name) {
   return f;
 }
 
+class Cancel {
+  bool cancelled = false;
+  Socket? socket;
+  void cancel() {
+    cancelled = true;
+    socket?.destroy();
+  }
+}
+
 class Receiver {
   Receiver({required this.approve, required this.onProgress, required this.onStatus});
   final Future<bool> Function(String from, int count, int bytes) approve;
@@ -110,6 +119,12 @@ class Receiver {
   ServerSocket? _server;
   Socket? _active;
   int _wrong = 0;
+  bool _cancelled = false;
+
+  void cancel() {
+    _cancelled = true;
+    _active?.destroy();
+  }
 
   Future<void> start() async {
     await Directory(saveDir).create(recursive: true);
@@ -146,6 +161,7 @@ class Receiver {
       return;
     }
     _active = s;
+    _cancelled = false;
     File? part;
     RandomAccessFile? out;
     try {
@@ -200,7 +216,7 @@ class Receiver {
       onStatus('Saved ${files.length} file(s) to Download/K-Share. '
           'Average ${(total / block / secs).toStringAsFixed(1)} MB/s');
     } catch (e) {
-      onStatus('Transfer failed: $e');
+      onStatus(_cancelled ? 'Cancelled.' : 'Transfer failed: $e');
     } finally {
       await out?.close();
       if (part != null && await part.exists()) await part.delete();
@@ -211,10 +227,12 @@ class Receiver {
   }
 }
 
-Future<String> sendFiles(String host, String code, List<File> files, Progress onProgress) async {
+Future<String> sendFiles(String host, String code, List<File> files, Progress onProgress, Cancel cancel) async {
   final s = await Socket.connect(host, port, timeout: const Duration(seconds: 8));
   s.done.ignore();
+  cancel.socket = s;
   try {
+    if (cancel.cancelled) throw const SocketException('Cancelled');
     final r = Reader(s);
     final sizes = [for (final f in files) await f.length()];
     final total = sizes.fold<int>(0, (a, b) => a + b);
@@ -238,6 +256,7 @@ Future<String> sendFiles(String host, String code, List<File> files, Progress on
       try {
         var left = sizes[i];
         while (left > 0) {
+          if (cancel.cancelled) throw const SocketException('Cancelled');
           final n = await input.readInto(buffer, 0, min(block, left));
           if (n <= 0) throw FileSystemException('File changed while sending', files[i].path);
           s.add(Uint8List.fromList(Uint8List.sublistView(buffer, 0, n)));

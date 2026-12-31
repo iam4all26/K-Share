@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import 'transfer.dart';
 
 const purple = Color(0xFF7351FF);
@@ -105,12 +106,19 @@ class ReceivePage extends StatefulWidget {
 
 class _ReceiveState extends State<ReceivePage> with ProgressState {
   late final Receiver receiver =
-      Receiver(approve: approve, onProgress: progress, onStatus: say);
+      Receiver(
+      approve: approve,
+      onProgress: progress,
+      onStatus: (s) {
+        value = null;
+        say(s);
+      });
   List<String> addresses = [];
 
   @override
   void initState() {
     super.initState();
+    WakelockPlus.enable();
     start();
   }
 
@@ -145,6 +153,7 @@ class _ReceiveState extends State<ReceivePage> with ProgressState {
   @override
   void dispose() {
     receiver.stop();
+    WakelockPlus.disable();
     super.dispose();
   }
 
@@ -161,6 +170,8 @@ class _ReceiveState extends State<ReceivePage> with ProgressState {
             Text(a, textAlign: TextAlign.center, style: const TextStyle(fontSize: 24)),
           const SizedBox(height: 24),
           ...progressView,
+          if (value != null)
+            TextButton(onPressed: receiver.cancel, child: const Text('Cancel transfer')),
         ]),
       );
 }
@@ -177,6 +188,7 @@ class _SendState extends State<SendPage> with ProgressState {
   Directory dir = Directory(root);
   List<FileSystemEntity> entries = [];
   bool busy = false;
+  Cancel? current;
   bool searching = false;
   List<String> found = [];
 
@@ -218,6 +230,8 @@ class _SendState extends State<SendPage> with ProgressState {
 
   @override
   void dispose() {
+    current?.cancel();
+    WakelockPlus.disable();
     ip.dispose();
     code.dispose();
     super.dispose();
@@ -244,15 +258,29 @@ class _SendState extends State<SendPage> with ProgressState {
   }
 
   Future<void> send() async {
-    setState(() => busy = true);
+    final cancel = Cancel();
+    setState(() {
+      busy = true;
+      current = cancel;
+      value = null;
+    });
+    WakelockPlus.enable();
     say('Waiting for the receiver to accept');
     try {
       say(await sendFiles(
-          ip.text.trim(), code.text.trim(), [for (final p in selected) File(p)], progress));
+          ip.text.trim(), code.text.trim(), [for (final p in selected) File(p)], progress,
+          cancel));
     } catch (e) {
-      say('Could not send: $e');
+      say(cancel.cancelled ? 'Cancelled.' : 'Could not send: $e');
     }
-    if (mounted) setState(() => busy = false);
+    WakelockPlus.disable();
+    if (mounted) {
+      setState(() {
+        busy = false;
+        current = null;
+        if (cancel.cancelled) value = null;
+      });
+    }
   }
 
   @override
@@ -323,9 +351,12 @@ class _SendState extends State<SendPage> with ProgressState {
                   ]),
                   const SizedBox(height: 10),
                   ...progressView,
-                  FilledButton(
-                      onPressed: busy || selected.isEmpty ? null : send,
-                      child: Text('Send ${selected.length} file(s)')),
+                  busy
+                      ? OutlinedButton(
+                          onPressed: () => current?.cancel(), child: const Text('Cancel'))
+                      : FilledButton(
+                          onPressed: selected.isEmpty ? null : send,
+                          child: Text('Send ${selected.length} file(s)')),
                 ]),
               ),
             ),
