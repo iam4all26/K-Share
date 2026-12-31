@@ -36,6 +36,10 @@ public class KshareAppsPlugin implements FlutterPlugin {
             try {
                 final Object value;
                 if (call.method.equals("apps")) value = apps(context);
+                else if (call.method.equals("storage")) {
+                    android.os.StatFs s = new android.os.StatFs(android.os.Environment.getExternalStorageDirectory().getPath());
+                    value = java.util.Arrays.asList(s.getTotalBytes(), s.getAvailableBytes());
+                }
                 else value = thumb((String) call.arguments);
                 main.post(() -> result.success(value));
             } catch (Exception e) {

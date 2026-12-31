@@ -93,3 +93,10 @@ Version 1.9.0+10 (k-share-phase10.zip, NOT built or tested):
 - Apps tab and photo/video thumbnails added; own Java plugin in plugins/kshare_apps (launcher apps only, no system apps)
 - Split APK apps are listed but disabled (sending base.apk alone would not install)
 - Left: split APK support, checking light theme contrast
+
+## 9. Current design work (owner's mock-ups: add them to docs/ as the reference)
+Tagline is now "Share More. Faster. Anywhere."
+Stage 1, version 2.0.0+11 (k-share-phase11.zip, NOT built or tested): library.dart (scan, selection), widgets.dart (SendBar, ring), category.dart (photo grid by date, albums, video cards, folders, apps grid, sort, search), home.dart (tiles, storage card, Home/Transfer/More, Files)
+Stage 2: History tab (needs saved records), Sending/Receiving screens with per-file progress and time left, Transfer Complete and Connected screens
+Stage 3: tabbed Send and Receive screens, Hotspot Help with Open Settings, Settings list, video duration, light and dark polish
+Do not add without real logic: cloud, accounts/email, language, auto receive, "secure" claims (traffic is not encrypted)
