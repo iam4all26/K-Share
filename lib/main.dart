@@ -177,11 +177,43 @@ class _SendState extends State<SendPage> with ProgressState {
   Directory dir = Directory(root);
   List<FileSystemEntity> entries = [];
   bool busy = false;
+  bool searching = false;
+  List<String> found = [];
+
+  Future<void> search() async {
+    setState(() {
+      searching = true;
+      found = [];
+    });
+    List<String> result = [];
+    try {
+      result = await findReceivers();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      searching = false;
+      found = result;
+      if (result.length == 1) ip.text = result.first;
+    });
+    if (!busy) {
+      say(result.isEmpty
+          ? 'No phone found. Open Receive on the other phone, or type its IP.'
+          : 'Enter the code shown on the receiving phone.');
+    }
+  }
+
+  void selectAll() {
+    final files = [for (final e in entries) if (e is File) e.path];
+    setState(() {
+      files.every(selected.contains) ? selected.removeAll(files) : selected.addAll(files);
+    });
+  }
 
   @override
   void initState() {
     super.initState();
     open(dir);
+    search();
   }
 
   @override
@@ -230,7 +262,12 @@ class _SendState extends State<SendPage> with ProgressState {
           if (!popped && !busy) open(dir.parent);
         },
         child: Scaffold(
-          appBar: AppBar(title: Text(dir.path == root ? 'Send' : nameOf(dir))),
+          appBar: AppBar(title: Text(dir.path == root ? 'Send' : nameOf(dir)), actions: [
+            IconButton(
+                tooltip: 'Select all',
+                onPressed: busy ? null : selectAll,
+                icon: const Icon(Icons.select_all)),
+          ]),
           body: Column(children: [
             Expanded(
               child: ListView.builder(
@@ -258,6 +295,17 @@ class _SendState extends State<SendPage> with ProgressState {
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(children: [
+                  Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    TextButton.icon(
+                        onPressed: searching || busy ? null : search,
+                        icon: const Icon(Icons.wifi_find),
+                        label: Text(searching ? 'Searching' : 'Find phones')),
+                    for (final a in found)
+                      ChoiceChip(
+                          label: Text(a),
+                          selected: ip.text == a,
+                          onSelected: busy ? null : (_) => setState(() => ip.text = a)),
+                  ]),
                   Row(children: [
                     Expanded(
                         flex: 3,

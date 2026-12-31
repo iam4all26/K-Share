@@ -54,6 +54,36 @@ Future<List<String>> localAddresses() async {
   ];
 }
 
+/// Asks every address on the local subnet whether K-Share is receiving there.
+Future<List<String>> findReceivers() async {
+  final own = await localAddresses();
+  final hosts = <String>{
+    for (final a in own)
+      for (var i = 1; i < 255; i++) '${a.substring(0, a.lastIndexOf('.'))}.$i'
+  }..removeAll(own);
+  final list = hosts.toList();
+  final found = <String>[];
+  Future<void> probe(String host) async {
+    Socket? s;
+    try {
+      s = await Socket.connect(host, port, timeout: const Duration(milliseconds: 900));
+      s.done.ignore();
+      s.write('{"probe":true}\n');
+      await s.flush();
+      if (await Reader(s).line(2) == 'KSHARE') found.add(host);
+    } catch (_) {
+      // Nothing is receiving at this address.
+    } finally {
+      s?.destroy();
+    }
+  }
+
+  for (var i = 0; i < list.length; i += 48) {
+    await Future.wait(list.skip(i).take(48).map(probe));
+  }
+  return found;
+}
+
 String _safeName(String raw) {
   var n = raw.split(RegExp(r'[/\\]')).last.replaceAll(RegExp(r'[\x00-\x1f:*?"<>|]'), '_');
   if (n.isEmpty || n == '.' || n == '..') n = 'file';
@@ -93,17 +123,32 @@ class Receiver {
   }
 
   Future<void> _handle(Socket s) async {
+    s.done.ignore();
+    final r = Reader(s);
+    final String from;
+    final Map<String, dynamic> head;
+    try {
+      from = s.remoteAddress.address;
+      head = jsonDecode(await r.line(10)) as Map<String, dynamic>;
+      if (head['probe'] == true) {
+        s.write('KSHARE\n');
+        await s.flush();
+        await s.close();
+        s.destroy();
+        return;
+      }
+    } catch (_) {
+      s.destroy();
+      return;
+    }
     if (_active != null) {
       s.destroy();
       return;
     }
     _active = s;
-    s.done.ignore();
     File? part;
     RandomAccessFile? out;
     try {
-      final r = Reader(s);
-      final head = jsonDecode(await r.line(10)) as Map<String, dynamic>;
       if (head['code'] != code) {
         s.write('BADCODE\n');
         await s.flush();
@@ -115,7 +160,7 @@ class Receiver {
       }
       final files = (head['files'] as List).cast<Map<String, dynamic>>();
       final total = files.fold<int>(0, (a, f) => a + (f['s'] as int));
-      if (!await approve('${head['name']}', files.length, total)) {
+      if (!await approve('The phone at $from', files.length, total)) {
         s.write('NO\n');
         await s.flush();
         return;
@@ -175,7 +220,6 @@ Future<String> sendFiles(String host, String code, List<File> files, Progress on
     final total = sizes.fold<int>(0, (a, b) => a + b);
     s.write('${jsonEncode({
       'code': code,
-      'name': Platform.localHostname,
       'files': [
         for (var i = 0; i < files.length; i++)
           {'n': files[i].uri.pathSegments.last, 's': sizes[i]}
