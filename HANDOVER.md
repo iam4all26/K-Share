@@ -34,11 +34,15 @@ Phase 4, version 1.3.0+4 (k-share-phase4.zip delivered; NOT yet confirmed to bui
 - Folder sending with structure kept; "n" in the header is now a relative path, sanitised per segment
 - Empty folders and hidden files are skipped
 
-## Protocol
-1. Sender connects and sends one JSON line: {"code":"123456","files":[{"n":name,"s":bytes}]}
-2. Receiver replies BADCODE, NO or OK
-3. Sender streams all file bytes back to back, in order
-4. Receiver replies DONE
+Phase 5, version 1.4.0+5 (k-share-phase5.zip delivered; NOT yet confirmed to build or work)
+- Connect once, then send many batches; both sides show Connected and hide IP/code
+- Connection survives leaving the Send screen; cancel or a failed send reconnects
+- File sizes in the browser and in progress
+
+## Protocol (changed in Phase 5; both phones must match)
+1. Sender sends {"code":"123456"}; receiver replies BADCODE, NO or OK
+2. Per batch: {"files":[{"n":relative path,"s":bytes}]} line, then all bytes back to back; receiver replies DONE
+3. The socket stays open. An approved IP reconnects without a new prompt while Receive is open
 - Discovery: {"probe":true} gets the reply KSHARE
 
 ## Known limits
@@ -49,7 +53,7 @@ Phase 4, version 1.3.0+4 (k-share-phase4.zip delivered; NOT yet confirmed to bui
 - 5 wrong codes stops the receiver
 
 ## To do, in order
-1. Build and test Phases 3 and 4, then background (foreground service) transfer
+1. Build and test Phases 3 to 5, then the mock-up design and history
 2. Speed tests on newer phones (deferred, owner's phone is old): one 100 MB+ file, Bluetooth off, 5 GHz hotspot, swap which phone hosts, compare with Xender
 3. If K-Share is much slower than Xender: try parallel TCP streams and an Android WifiLock
 4. Foreground service and keep-awake during transfers

@@ -8,6 +8,7 @@ const purple = Color(0xFF7351FF);
 const gold = Color(0xFFF6C101);
 const dark = Color(0xFF0B0B14);
 const root = '/storage/emulated/0';
+final link = Link();
 
 void main() => runApp(MaterialApp(
       title: 'K-Share',
@@ -83,7 +84,7 @@ mixin ProgressState<T extends StatefulWidget> on State<T> {
     _lastDone = done;
     setState(() {
       value = total == 0 ? 1 : done / total;
-      status = '$name\n${(value! * 100).floor()}%  at  ${speed.toStringAsFixed(1)} MB/s';
+      status = '$name\n${sizeText(done)} of ${sizeText(total)}  (${(value! * 100).floor()}%)\n${speed.toStringAsFixed(1)} MB/s';
     });
   }
 
@@ -108,12 +109,21 @@ class _ReceiveState extends State<ReceivePage> with ProgressState {
   late final Receiver receiver =
       Receiver(
       approve: approve,
+      onLink: (v) {
+        if (!mounted) return;
+        setState(() {
+          connected = v;
+          value = null;
+          status = v ? 'Ready to receive files.' : 'Disconnected. Waiting for sender';
+        });
+      },
       onProgress: progress,
       onStatus: (s) {
         value = null;
         say(s);
       });
   List<String> addresses = [];
+  bool connected = false;
 
   @override
   void initState() {
@@ -133,14 +143,14 @@ class _ReceiveState extends State<ReceivePage> with ProgressState {
     }
   }
 
-  Future<bool> approve(String from, int count, int bytes) async {
+  Future<bool> approve(String from) async {
     if (!mounted) return false;
     final ok = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (c) => AlertDialog(
-        title: const Text('Accept files?'),
-        content: Text('$from wants to send $count file(s), ${(bytes / block).toStringAsFixed(1)} MB.'),
+        title: const Text('Allow connection?'),
+        content: Text('The phone at $from wants to connect and send files.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Decline')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Accept')),
@@ -161,6 +171,10 @@ class _ReceiveState extends State<ReceivePage> with ProgressState {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Receive')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
+          if (connected)
+            const Text('Connected',
+                textAlign: TextAlign.center, style: TextStyle(fontSize: 32, color: gold))
+          else ...[
           const Text('Connection code', textAlign: TextAlign.center),
           Text(receiver.code,
               textAlign: TextAlign.center,
@@ -168,9 +182,10 @@ class _ReceiveState extends State<ReceivePage> with ProgressState {
           const Text('IP address', textAlign: TextAlign.center),
           for (final a in addresses)
             Text(a, textAlign: TextAlign.center, style: const TextStyle(fontSize: 24)),
+          ],
           const SizedBox(height: 24),
           ...progressView,
-          if (value != null)
+          if (value != null && value! < 1)
             TextButton(onPressed: receiver.cancel, child: const Text('Cancel transfer')),
         ]),
       );
@@ -188,7 +203,20 @@ class _SendState extends State<SendPage> with ProgressState {
   Directory dir = Directory(root);
   List<FileSystemEntity> entries = [];
   bool busy = false;
-  Cancel? current;
+  bool connecting = false;
+  final sizes = <String, int>{};
+
+  void refresh() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> connect() async {
+    setState(() => connecting = true);
+    say('Waiting for the receiver to accept');
+    final problem = await link.connect(ip.text.trim(), code.text.trim());
+    say(problem ?? 'Choose files, then tap Send.');
+    if (mounted) setState(() => connecting = false);
+  }
   bool searching = false;
   List<String> found = [];
 
@@ -224,13 +252,14 @@ class _SendState extends State<SendPage> with ProgressState {
   @override
   void initState() {
     super.initState();
+    link.addListener(refresh);
     open(dir);
-    search();
+    if (!link.connected) search();
   }
 
   @override
   void dispose() {
-    current?.cancel();
+    link.removeListener(refresh);
     WakelockPlus.disable();
     ip.dispose();
     code.dispose();
@@ -246,6 +275,9 @@ class _SendState extends State<SendPage> with ProgressState {
         if ((a is Directory) != (b is Directory)) return a is Directory ? -1 : 1;
         return nameOf(a).toLowerCase().compareTo(nameOf(b).toLowerCase());
       });
+      for (final f in list.whereType<File>()) {
+        sizes[f.path] = (await f.stat()).size;
+      }
       if (mounted) {
         setState(() {
           dir = d;
@@ -258,30 +290,27 @@ class _SendState extends State<SendPage> with ProgressState {
   }
 
   Future<void> send() async {
-    final cancel = Cancel();
     setState(() {
       busy = true;
-      current = cancel;
       value = null;
     });
     WakelockPlus.enable();
-    say('Waiting for the receiver to accept');
+    say('Preparing');
     try {
       final items = await expand(selected);
       if (items.isEmpty) {
         say('There are no files in that selection.');
       } else {
-        say(await sendFiles(ip.text.trim(), code.text.trim(), items, progress, cancel));
+        say(await link.send(items, progress));
       }
     } catch (e) {
-      say(cancel.cancelled ? 'Cancelled.' : 'Could not send: $e');
+      say('Could not send: $e');
     }
     WakelockPlus.disable();
     if (mounted) {
       setState(() {
         busy = false;
-        current = null;
-        if (cancel.cancelled) value = null;
+        value = null;
       });
     }
   }
@@ -319,6 +348,7 @@ class _SendState extends State<SendPage> with ProgressState {
                   }
                   return CheckboxListTile(
                     title: Text(nameOf(e)),
+                    subtitle: Text(sizeText(sizes[e.path] ?? 0)),
                     value: selected.contains(e.path),
                     onChanged: busy
                         ? null
@@ -332,6 +362,15 @@ class _SendState extends State<SendPage> with ProgressState {
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(children: [
+                  if (link.connected)
+                    Row(children: [
+                      const Icon(Icons.check_circle, color: gold),
+                      const SizedBox(width: 8),
+                      const Expanded(child: Text('Connected')),
+                      TextButton(
+                          onPressed: busy ? null : link.disconnect, child: const Text('Disconnect')),
+                    ])
+                  else ...[
                   Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     TextButton.icon(
                         onPressed: searching || busy ? null : search,
@@ -358,14 +397,19 @@ class _SendState extends State<SendPage> with ProgressState {
                             keyboardType: TextInputType.number,
                             decoration: const InputDecoration(labelText: 'Code'))),
                   ]),
+                  ],
                   const SizedBox(height: 10),
                   ...progressView,
                   busy
                       ? OutlinedButton(
-                          onPressed: () => current?.cancel(), child: const Text('Cancel'))
-                      : FilledButton(
-                          onPressed: selected.isEmpty ? null : send,
-                          child: Text('Send ${selected.length} item(s)')),
+                          onPressed: link.cancel, child: const Text('Cancel'))
+                      : link.connected
+                          ? FilledButton(
+                              onPressed: selected.isEmpty ? null : send,
+                              child: Text('Send ${selected.length} item(s)'))
+                          : FilledButton(
+                              onPressed: connecting ? null : connect,
+                              child: const Text('Connect')),
                 ]),
               ),
             ),
