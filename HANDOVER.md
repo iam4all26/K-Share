@@ -88,3 +88,8 @@ Notes: Apps tab needs installed app list and APK paths (needs a plugin or native
 Status of section 8 (version 1.8.0+9, k-share-phase9.zip, NOT built or tested):
 - Done: System/Light/Dark saved (menu on main screen); main screen is lib/home.dart with Videos (by folder), Photos, Audio, Docs, Files tabs; floating Send and Receive; selection across tabs; SharePage removed
 - Left: Apps tab (installed APKs), thumbnails, checking light theme contrast
+
+Version 1.9.0+10 (k-share-phase10.zip, NOT built or tested):
+- Apps tab and photo/video thumbnails added; own Java plugin in plugins/kshare_apps (launcher apps only, no system apps)
+- Split APK apps are listed but disabled (sending base.apk alone would not install)
+- Left: split APK support, checking light theme contrast

@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:kshare_apps/kshare_apps.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'main.dart';
@@ -26,7 +27,67 @@ class _HomeState extends State<Home> {
   final found = <String, List<String>>{for (final k in _types.keys) k: <String>[]};
   Directory dir = Directory(root);
   List<FileSystemEntity> entries = [];
-  bool allowed = false, scanning = false;
+  bool allowed = false, scanning = false, loadingApps = true;
+  List<Map> apps = [];
+  final appNames = <String, String>{};
+  final thumbs = <String, Future<Object?>>{};
+
+  Future<void> loadApps() async {
+    try {
+      final list = await installedApps();
+      list.sort((a, b) =>
+          (a['name'] as String).toLowerCase().compareTo((b['name'] as String).toLowerCase()));
+      for (final a in list) {
+        appNames[a['path'] as String] = '${a['name']}.apk';
+        sizes[a['path'] as String] = a['size'] as int;
+      }
+      apps = list;
+    } catch (_) {
+      snack('Could not list apps.');
+    }
+    if (mounted) setState(() => loadingApps = false);
+  }
+
+  Widget appsTab() {
+    if (apps.isEmpty) return Center(child: Text(loadingApps ? 'Loading apps' : 'No apps found'));
+    return ListView.builder(
+      itemCount: apps.length,
+      itemBuilder: (_, i) {
+        final a = apps[i];
+        final path = a['path'] as String;
+        final split = a['split'] as bool;
+        return CheckboxListTile(
+          secondary: Image.memory(a['icon'], width: 44, height: 44, gaplessPlayback: true),
+          title: Text(a['name'] as String),
+          subtitle: Text(split ? 'Split app, cannot be shared yet' : sizeText(a['size'] as int)),
+          value: selected.contains(path),
+          onChanged: split ? null : (v) => toggle(path, v!),
+        );
+      },
+    );
+  }
+
+  Widget preview(String path, IconData icon) {
+    final fallback = CircleAvatar(backgroundColor: purple, child: Icon(icon, color: Colors.white));
+    final ext = path.split('.').last.toLowerCase();
+    Widget? image;
+    if (_types['Photos']!.split(' ').contains(ext)) {
+      image = Image.file(File(path),
+          fit: BoxFit.cover, cacheWidth: 144, errorBuilder: (_, __, ___) => fallback);
+    } else if (_types['Videos']!.split(' ').contains(ext)) {
+      image = FutureBuilder<Object?>(
+        future: thumbs.putIfAbsent(path, () => videoThumbnail(path)),
+        builder: (_, s) => s.data == null
+            ? fallback
+            : Image.memory(s.data as dynamic, fit: BoxFit.cover, gaplessPlayback: true),
+      );
+    }
+    return image == null
+        ? fallback
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(width: 48, height: 48, child: image));
+  }
 
   @override
   void initState() {
@@ -45,6 +106,7 @@ class _HomeState extends State<Home> {
     if (!ok) return;
     open(dir);
     scan();
+    loadApps();
   }
 
   Future<void> scan() async {
@@ -110,6 +172,10 @@ class _HomeState extends State<Home> {
   Future<void> send() async {
     try {
       final items = await expand(selected);
+      for (final p in items.keys.toList()) {
+        final name = appNames[p];
+        if (name != null) items[p] = name;
+      }
       if (items.isEmpty) return snack('There are no files in that selection.');
       await link.send(items);
     } catch (e) {
@@ -118,7 +184,7 @@ class _HomeState extends State<Home> {
   }
 
   Widget fileTile(String path, IconData icon) => CheckboxListTile(
-        secondary: CircleAvatar(backgroundColor: purple, child: Icon(icon, color: Colors.white)),
+        secondary: preview(path, icon),
         title: Text(_name(path), maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(sizeText(sizes[path] ?? 0)),
         value: selected.contains(path),
@@ -216,7 +282,7 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: 5,
+        length: 6,
         child: ListenableBuilder(
           listenable: link,
           builder: (context, _) => Scaffold(
@@ -225,7 +291,7 @@ class _HomeState extends State<Home> {
               actions: [
                 IconButton(
                     tooltip: 'Refresh',
-                    onPressed: allowed ? () { open(dir); scan(); } : load,
+                    onPressed: allowed ? () { open(dir); scan(); loadApps(); } : load,
                     icon: const Icon(Icons.refresh)),
                 PopupMenuButton<ThemeMode>(
                   tooltip: 'Theme',
@@ -240,6 +306,7 @@ class _HomeState extends State<Home> {
                 ),
               ],
               bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
+                Tab(text: 'Apps'),
                 Tab(text: 'Videos'),
                 Tab(text: 'Photos'),
                 Tab(text: 'Audio'),
@@ -249,6 +316,7 @@ class _HomeState extends State<Home> {
             ),
             body: allowed
                 ? TabBarView(children: [
+                    appsTab(),
                     videos(),
                     category('Photos', Icons.image),
                     category('Audio', Icons.music_note),

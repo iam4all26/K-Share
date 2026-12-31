@@ -1,0 +1,15 @@
+name: kshare_apps
+description: Installed apps and video thumbnails for K-Share.
+version: 1.0.0
+publish_to: none
+environment:
+  sdk: ^3.5.0
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.kainuwa.kshare_apps
+        pluginClass: KshareAppsPlugin
