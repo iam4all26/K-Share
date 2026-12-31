@@ -7,5 +7,9 @@ Future<List<Map>> installedApps() async =>
 
 Future<List<int>?> storageSpace() => _channel.invokeListMethod<int>('storage');
 
+Future<void> openSettings() => _channel.invokeMethod<void>('settings');
+
+Future<int?> videoDuration(String path) => _channel.invokeMethod<int>('duration', path);
+
 Future<Uint8List?> videoThumbnail(String path) =>
     _channel.invokeMethod<Uint8List>('thumb', path);

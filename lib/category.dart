@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:kshare_apps/kshare_apps.dart';
 import 'library.dart';
 import 'main.dart';
 import 'transfer.dart';
@@ -139,6 +140,23 @@ class _CategoryState extends State<CategoryPage> {
                     child: Stack(fit: StackFit.expand, children: [
                       preview(i.path),
                       const Icon(Icons.play_circle_fill, size: 56, color: Colors.white70),
+                      Positioned(
+                          right: 10,
+                          bottom: 44,
+                          child: FutureBuilder<int?>(
+                              future: library.durations
+                                  .putIfAbsent(i.path, () => videoDuration(i.path)),
+                              builder: (_, s) => s.data == null
+                                  ? const SizedBox.shrink()
+                                  : Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                          color: Colors.black87,
+                                          borderRadius: BorderRadius.circular(8)),
+                                      child: Text(
+                                          '${s.data! ~/ 60000}:${(s.data! ~/ 1000 % 60).toString().padLeft(2, '0')}',
+                                          style: const TextStyle(color: Colors.white))))),
                       Positioned(
                           top: 10, right: 10, child: tick(library.selected.containsKey(i.path))),
                       Positioned(

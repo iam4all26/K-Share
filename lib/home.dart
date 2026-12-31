@@ -5,6 +5,7 @@ import 'category.dart';
 import 'library.dart';
 import 'main.dart';
 import 'screens.dart';
+import 'settings.dart';
 import 'transfer.dart';
 import 'widgets.dart';
 
@@ -139,29 +140,6 @@ class _HomeState extends State<Home> {
     ]);
   }
 
-  Widget more() => ListView(children: [
-        const ListTile(title: Text('Appearance')),
-        for (final m in ThemeMode.values)
-          ListTile(
-              title: Text(const ['System', 'Light', 'Dark'][m.index]),
-              trailing: themeMode.value == m ? const Icon(Icons.check, color: purple) : null,
-              onTap: () async {
-                await setTheme(m);
-                if (mounted) setState(() {});
-              }),
-        const Divider(),
-        const ListTile(
-            leading: Icon(Icons.wifi_tethering),
-            title: Text('Use hotspot'),
-            subtitle: Text('1. Turn on the hotspot on one phone.\n'
-                '2. Connect the other phone to it.\n'
-                '3. Tap Receive on one and Send on the other.')),
-        const ListTile(
-            leading: Icon(Icons.info_outline),
-            title: Text('About K-Share'),
-            subtitle: Text('Kainuwa Digital Africa')),
-      ]);
-
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: Listenable.merge([library, link]),
@@ -169,7 +147,7 @@ class _HomeState extends State<Home> {
           appBar: AppBar(title: const Text('K-Share'), actions: [
             IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
           ]),
-          body: [home, transfer, () => HistoryView(key: ValueKey(library.history.length)), more][tab](),
+          body: [home, transfer, () => HistoryView(key: ValueKey(library.history.length)), () => const SettingsView()][tab](),
           bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
             if (tab != 1) const SendBar(),
             NavigationBar(
@@ -179,7 +157,7 @@ class _HomeState extends State<Home> {
                 NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
                 NavigationDestination(icon: Icon(Icons.swap_horiz), label: 'Transfer'),
                 NavigationDestination(icon: Icon(Icons.history), label: 'History'),
-                NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
+                NavigationDestination(icon: Icon(Icons.settings), label: 'Settings'),
               ],
             ),
           ]),

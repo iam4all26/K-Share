@@ -42,6 +42,7 @@ class Library extends ChangeNotifier {
   final appNames = <String, String>{};
   final thumbs = <String, Future<Object?>>{};
   List<Map> apps = [];
+  final durations = <String, Future<int?>>{};
   List<int>? storage;
   List<Record> history = [];
   bool scanning = false, _receiving = false, _busy = false;

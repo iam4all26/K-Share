@@ -104,3 +104,6 @@ Do not add without real logic: cloud, accounts/email, language, auto receive, "s
 Stage 2 done, version 2.1.0+12 (k-share-phase12.zip, NOT built or tested): lib/screens.dart (Sending/Receiving with per-file bar and time left, Transfer Complete, Connected, History saved in shared_preferences)
 Not supported: pause/resume, opening a file from History (only lists files)
 Next: stage 3
+
+Stage 3 done, version 2.2.0+13 (k-share-phase13.zip, NOT built or tested): lib/connect.dart (tabbed Send and Receive, copy buttons), lib/settings.dart (Settings, Hotspot Help with Open Settings), video durations
+Next: build and test on two phones, fix errors, compare screens with the owner's mock-ups; then open files from History, device names, background transfer, encryption

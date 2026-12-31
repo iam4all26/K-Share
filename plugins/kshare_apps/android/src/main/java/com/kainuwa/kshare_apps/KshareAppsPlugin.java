@@ -40,6 +40,11 @@ public class KshareAppsPlugin implements FlutterPlugin {
                     android.os.StatFs s = new android.os.StatFs(android.os.Environment.getExternalStorageDirectory().getPath());
                     value = java.util.Arrays.asList(s.getTotalBytes(), s.getAvailableBytes());
                 }
+                else if (call.method.equals("settings")) {
+                    context.startActivity(new Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    value = null;
+                } else if (call.method.equals("duration")) value = duration((String) call.arguments);
                 else value = thumb((String) call.arguments);
                 main.post(() -> result.success(value));
             } catch (Exception e) {
@@ -74,6 +79,17 @@ public class KshareAppsPlugin implements FlutterPlugin {
             list.add(m);
         }
         return list;
+    }
+
+    private Long duration(String path) throws Exception {
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(path);
+            String ms = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            return ms == null ? null : Long.parseLong(ms);
+        } finally {
+            r.release();
+        }
     }
 
     private byte[] thumb(String path) throws Exception {
