@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:kshare_apps/kshare_apps.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'main.dart';
+import 'screens.dart';
 import 'transfer.dart';
 
 const kinds = {
@@ -20,6 +23,18 @@ class Item {
   String get name => path.split('/').last;
 }
 
+class Record {
+  Record(this.sent, this.paths, this.size, this.time);
+  final bool sent;
+  final List<String> paths;
+  final int size;
+  final DateTime time;
+  Map<String, Object> toJson() =>
+      {'sent': sent, 'paths': paths, 'size': size, 'time': time.millisecondsSinceEpoch};
+  static Record fromJson(Map j) => Record(j['sent'], (j['paths'] as List).cast<String>(),
+      j['size'], DateTime.fromMillisecondsSinceEpoch(j['time']));
+}
+
 /// Files, apps and the current selection, shared by all screens.
 class Library extends ChangeNotifier {
   final files = <String, List<Item>>{for (final k in kinds.keys) k: <Item>[]};
@@ -28,10 +43,39 @@ class Library extends ChangeNotifier {
   final thumbs = <String, Future<Object?>>{};
   List<Map> apps = [];
   List<int>? storage;
-  bool scanning = false, _receiving = false;
+  List<Record> history = [];
+  bool scanning = false, _receiving = false, _busy = false;
+
+  Future<void> _save() async => (await SharedPreferences.getInstance())
+      .setString('history', jsonEncode(history));
+
+  Future<void> loadHistory() async {
+    final text = (await SharedPreferences.getInstance()).getString('history');
+    if (text == null) return;
+    history = [for (final j in jsonDecode(text) as List) Record.fromJson(j)];
+    notifyListeners();
+  }
+
+  void remove(Record r) {
+    history.remove(r);
+    _save();
+    notifyListeners();
+  }
 
   Library() {
+    loadHistory();
+    link.onDone = (sent, paths, size) {
+      if (paths.isEmpty) return;
+      history.insert(0, Record(sent, List.of(paths), size, DateTime.now()));
+      _save();
+      notifyListeners();
+    };
     link.addListener(() {
+      final busy = link.out.value != null || link.into.value != null;
+      if (busy && !_busy && !TransferPage.open) {
+        navigator.currentState?.push(MaterialPageRoute(builder: (_) => const TransferPage()));
+      }
+      _busy = busy;
       WakelockPlus.toggle(enable: link.connected);
       final now = link.into.value != null;
       if (_receiving && !now) load();

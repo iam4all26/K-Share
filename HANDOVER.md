@@ -100,3 +100,7 @@ Stage 1, version 2.0.0+11 (k-share-phase11.zip, NOT built or tested): library.da
 Stage 2: History tab (needs saved records), Sending/Receiving screens with per-file progress and time left, Transfer Complete and Connected screens
 Stage 3: tabbed Send and Receive screens, Hotspot Help with Open Settings, Settings list, video duration, light and dark polish
 Do not add without real logic: cloud, accounts/email, language, auto receive, "secure" claims (traffic is not encrypted)
+
+Stage 2 done, version 2.1.0+12 (k-share-phase12.zip, NOT built or tested): lib/screens.dart (Sending/Receiving with per-file bar and time left, Transfer Complete, Connected, History saved in shared_preferences)
+Not supported: pause/resume, opening a file from History (only lists files)
+Next: stage 3

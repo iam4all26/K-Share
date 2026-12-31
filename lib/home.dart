@@ -4,6 +4,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'category.dart';
 import 'library.dart';
 import 'main.dart';
+import 'screens.dart';
 import 'transfer.dart';
 import 'widgets.dart';
 
@@ -168,7 +169,7 @@ class _HomeState extends State<Home> {
           appBar: AppBar(title: const Text('K-Share'), actions: [
             IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
           ]),
-          body: [home, transfer, more][tab](),
+          body: [home, transfer, () => HistoryView(key: ValueKey(library.history.length)), more][tab](),
           bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
             if (tab != 1) const SendBar(),
             NavigationBar(
@@ -177,6 +178,7 @@ class _HomeState extends State<Home> {
               destinations: const [
                 NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
                 NavigationDestination(icon: Icon(Icons.swap_horiz), label: 'Transfer'),
+                NavigationDestination(icon: Icon(Icons.history), label: 'History'),
                 NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
               ],
             ),

@@ -3,6 +3,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'home.dart';
+import 'screens.dart';
 import 'scan.dart';
 import 'transfer.dart';
 
@@ -14,6 +15,7 @@ final link = Link();
 
 const lavender = Color(0xFFEDE8FF);
 
+final navigator = GlobalKey<NavigatorState>();
 final themeMode = ValueNotifier(ThemeMode.system);
 
 Future<void> setTheme(ThemeMode mode) async {
@@ -48,6 +50,7 @@ Future<void> main() async {
     valueListenable: themeMode,
     builder: (_, mode, __) => MaterialApp(
       title: 'K-Share',
+      navigatorKey: navigator,
       debugShowCheckedModeBanner: false,
       themeMode: mode,
       theme: appTheme(Brightness.light),
@@ -96,7 +99,8 @@ Future<void> openPage(BuildContext context, Widget page) async {
   Navigator.push(context, MaterialPageRoute(builder: (_) => page));
 }
 
-void toShare(BuildContext context) => Navigator.pop(context);
+void toShare(BuildContext context) => Navigator.pushReplacement(
+    context, MaterialPageRoute(builder: (_) => const ConnectedPage()));
 
 class HostPage extends StatefulWidget {
   const HostPage({super.key});

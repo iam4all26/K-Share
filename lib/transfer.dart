@@ -172,20 +172,29 @@ String _folderFor(List<String> parents, String name) {
 /// Progress of one direction.
 class Meter {
   double? value;
-  String text = '';
+  String text = '', name = '', path = '';
+  int done = 0, total = 0, index = 0, count = 0, fileDone = 0, fileSize = 0;
+  double speed = 0;
   final _clock = Stopwatch()..start();
   int _ms = 0, _done = 0;
 
   void start() {
     _ms = _clock.elapsedMilliseconds;
     _done = 0;
+    done = 0;
+    speed = 0;
+    name = '';
+    path = '';
     value = 0;
   }
 
   bool update(String verb, String name, int done, int total) {
+    this.name = name;
+    this.done = done;
+    this.total = total;
     final ms = _clock.elapsedMilliseconds;
     if (ms - _ms < 400 && done < total) return false;
-    final speed = (done - _done) / block / ((ms - _ms + 1) / 1000);
+    speed = (done - _done) / block / ((ms - _ms + 1) / 1000);
     _ms = ms;
     _done = done;
     value = total == 0 ? 1 : done / total;
@@ -202,6 +211,7 @@ class _Incoming {
   String dir = '', name = '';
   File? part;
   RandomAccessFile? out;
+  final paths = <String>[];
 }
 
 const _header = 1, _data = 2, _ack = 3, _bye = 4;
@@ -219,6 +229,7 @@ class Link extends ChangeNotifier {
   bool connected = false, sending = false, _asking = false;
   int _wrong = 0;
   final out = Meter(), into = Meter();
+  void Function(bool sent, List<String> paths, int size)? onDone;
 
   Future<void> host() async {
     if (_server != null) return;
@@ -332,13 +343,16 @@ class Link extends ChangeNotifier {
         if (j.out != null) {
           await j.out!.close();
           j.out = null;
-          await j.part!.rename(_freeFile(j.dir, j.name).path);
+          final saved = _freeFile(j.dir, j.name).path;
+          await j.part!.rename(saved);
+          j.paths.add(saved);
           j.part = null;
         }
         if (j.index == j.files.length) {
           job = null;
           into.value = null;
           note = 'Received ${j.files.length} file(s), ${sizeText(j.total)}, into the K-Share folder.';
+          onDone?.call(false, j.paths, j.total);
           notifyListeners();
           _frame(s, _ack, const []).ignore();
           return;
@@ -371,6 +385,11 @@ class Link extends ChangeNotifier {
           await j.out!.writeFrom(body);
           j.left -= body.length;
           j.done += body.length;
+          into
+            ..index = j.index
+            ..count = j.files.length
+            ..fileSize = j.files[j.index - 1]['s'] as int
+            ..fileDone = into.fileSize - j.left;
           if (into.update('Receiving', j.name, j.done, j.total)) notifyListeners();
           await advance();
         } else if (h[0] == _ack) {
@@ -466,6 +485,12 @@ class Link extends ChangeNotifier {
             await _frame(s, _data, Uint8List.sublistView(buffer, 0, n));
             left -= n;
             done += n;
+            out
+              ..index = i + 1
+              ..count = files.length
+              ..path = files[i].path
+              ..fileSize = sizes[i]
+              ..fileDone = sizes[i] - left;
             if (out.update('Sending', names[i], done, total)) notifyListeners();
           }
         } finally {
@@ -474,6 +499,7 @@ class Link extends ChangeNotifier {
       }
       await ack.timeout(const Duration(seconds: 60));
       note = 'Sent ${files.length} file(s), ${sizeText(total)}.';
+      onDone?.call(true, items.keys.toList(), total);
     } catch (e) {
       if (identical(s, _socket)) {
         _drop(s);
