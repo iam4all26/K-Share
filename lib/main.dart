@@ -267,9 +267,12 @@ class _SendState extends State<SendPage> with ProgressState {
     WakelockPlus.enable();
     say('Waiting for the receiver to accept');
     try {
-      say(await sendFiles(
-          ip.text.trim(), code.text.trim(), [for (final p in selected) File(p)], progress,
-          cancel));
+      final items = await expand(selected);
+      if (items.isEmpty) {
+        say('There are no files in that selection.');
+      } else {
+        say(await sendFiles(ip.text.trim(), code.text.trim(), items, progress, cancel));
+      }
     } catch (e) {
       say(cancel.cancelled ? 'Cancelled.' : 'Could not send: $e');
     }
@@ -306,6 +309,12 @@ class _SendState extends State<SendPage> with ProgressState {
                     return ListTile(
                         leading: const Icon(Icons.folder, color: gold),
                         title: Text(nameOf(e)),
+                        trailing: Checkbox(
+                            value: selected.contains(e.path),
+                            onChanged: busy
+                                ? null
+                                : (v) => setState(
+                                    () => v! ? selected.add(e.path) : selected.remove(e.path))),
                         onTap: busy ? null : () => open(e));
                   }
                   return CheckboxListTile(
@@ -356,7 +365,7 @@ class _SendState extends State<SendPage> with ProgressState {
                           onPressed: () => current?.cancel(), child: const Text('Cancel'))
                       : FilledButton(
                           onPressed: selected.isEmpty ? null : send,
-                          child: Text('Send ${selected.length} file(s)')),
+                          child: Text('Send ${selected.length} item(s)')),
                 ]),
               ),
             ),

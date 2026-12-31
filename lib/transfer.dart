@@ -85,18 +85,22 @@ Future<List<String>> findReceivers() async {
 }
 
 String _safeName(String raw) {
-  var n = raw.split(RegExp(r'[/\\]')).last.replaceAll(RegExp(r'[\x00-\x1f:*?"<>|]'), '_');
+  var n = raw.replaceAll(RegExp(r'[\x00-\x1f:*?"<>|]'), '_');
   if (n.isEmpty || n == '.' || n == '..') n = 'file';
   return n;
 }
 
-File _freeFile(String name) {
+/// Cleans each part of a relative path, so nothing can escape the save folder.
+List<String> _safeParts(String raw) =>
+    [for (final p in raw.split(RegExp(r'[/\\]'))) if (p.isNotEmpty) _safeName(p)];
+
+File _freeFile(String dir, String name) {
   final dot = name.lastIndexOf('.');
   final base = dot > 0 ? name.substring(0, dot) : name;
   final ext = dot > 0 ? name.substring(dot) : '';
-  var f = File('$saveDir/$name');
+  var f = File('$dir/$name');
   for (var i = 1; f.existsSync(); i++) {
-    f = File('$saveDir/$base ($i)$ext');
+    f = File('$dir/$base ($i)$ext');
   }
   return f;
 }
@@ -186,9 +190,12 @@ class Receiver {
       var done = 0;
       final clock = Stopwatch()..start();
       for (final f in files) {
-        final name = _safeName(f['n'] as String);
+        final parts = _safeParts(f['n'] as String);
+        final name = parts.isEmpty ? 'file' : parts.removeLast();
+        final dir = [saveDir, ...parts].join('/');
+        await Directory(dir).create(recursive: true);
         var left = f['s'] as int;
-        part = File('$saveDir/.$name.part');
+        part = File('$dir/.$name.part');
         out = await part.open(mode: FileMode.write);
         final buf = BytesBuilder(copy: false);
         while (left > 0) {
@@ -207,7 +214,7 @@ class Receiver {
         }
         await out!.close();
         out = null;
-        await part.rename(_freeFile(name).path);
+        await part.rename(_freeFile(dir, name).path);
         part = null;
       }
       s.write('DONE\n');
@@ -227,20 +234,43 @@ class Receiver {
   }
 }
 
-Future<String> sendFiles(String host, String code, List<File> files, Progress onProgress, Cancel cancel) async {
+/// Turns the selection into {path on this phone: path to create on the receiver}.
+Future<Map<String, String>> expand(Iterable<String> selected) async {
+  final out = <String, String>{};
+  final folders = <String>[];
+  for (final p in selected) {
+    if (await FileSystemEntity.isDirectory(p)) {
+      folders.add(p);
+    } else {
+      out[p] = p.split('/').last;
+    }
+  }
+  for (final d in folders) {
+    final base = d.substring(0, d.lastIndexOf('/') + 1);
+    await for (final e in Directory(d).list(recursive: true, followLinks: false)) {
+      final rel = e.path.substring(base.length);
+      if (e is File && !rel.split('/').any((s) => s.startsWith('.'))) out[e.path] = rel;
+    }
+  }
+  return out;
+}
+
+Future<String> sendFiles(String host, String code, Map<String, String> items, Progress onProgress, Cancel cancel) async {
   final s = await Socket.connect(host, port, timeout: const Duration(seconds: 8));
   s.done.ignore();
   cancel.socket = s;
   try {
     if (cancel.cancelled) throw const SocketException('Cancelled');
     final r = Reader(s);
+    final files = [for (final p in items.keys) File(p)];
+    final names = items.values.toList();
     final sizes = [for (final f in files) await f.length()];
     final total = sizes.fold<int>(0, (a, b) => a + b);
     s.write('${jsonEncode({
       'code': code,
       'files': [
         for (var i = 0; i < files.length; i++)
-          {'n': files[i].uri.pathSegments.last, 's': sizes[i]}
+          {'n': names[i], 's': sizes[i]}
       ]
     })}\n');
     await s.flush();
@@ -251,7 +281,7 @@ Future<String> sendFiles(String host, String code, List<File> files, Progress on
     final clock = Stopwatch()..start();
     final buffer = Uint8List(block);
     for (var i = 0; i < files.length; i++) {
-      final name = files[i].uri.pathSegments.last;
+      final name = names[i];
       final input = await files[i].open();
       try {
         var left = sizes[i];

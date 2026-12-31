@@ -30,6 +30,10 @@ Phase 3, version 1.2.0+3 (k-share-phase3.zip delivered; NOT yet confirmed to bui
 - Screen stays awake on Receive page and while sending (wakelock_plus)
 - Cancel button for sender and receiver; partial file is deleted
 
+Phase 4, version 1.3.0+4 (k-share-phase4.zip delivered; NOT yet confirmed to build or work)
+- Folder sending with structure kept; "n" in the header is now a relative path, sanitised per segment
+- Empty folders and hidden files are skipped
+
 ## Protocol
 1. Sender connects and sends one JSON line: {"code":"123456","files":[{"n":name,"s":bytes}]}
 2. Receiver replies BADCODE, NO or OK
@@ -45,7 +49,7 @@ Phase 3, version 1.2.0+3 (k-share-phase3.zip delivered; NOT yet confirmed to bui
 - 5 wrong codes stops the receiver
 
 ## To do, in order
-1. Build and test Phase 3, then background (foreground service) transfer and folder sending
+1. Build and test Phases 3 and 4, then background (foreground service) transfer
 2. Speed tests on newer phones (deferred, owner's phone is old): one 100 MB+ file, Bluetooth off, 5 GHz hotspot, swap which phone hosts, compare with Xender
 3. If K-Share is much slower than Xender: try parallel TCP streams and an Android WifiLock
 4. Foreground service and keep-awake during transfers
