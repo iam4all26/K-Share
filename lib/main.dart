@@ -10,17 +10,64 @@ const dark = Color(0xFF0B0B14);
 const root = '/storage/emulated/0';
 final link = Link();
 
+const card = Color(0xFF1C1640);
+const lavender = Color(0xFFEDE8FF);
+
 void main() => runApp(MaterialApp(
       title: 'K-Share',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         scaffoldBackgroundColor: dark,
-        appBarTheme: const AppBarTheme(backgroundColor: dark),
+        appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0),
         colorScheme: ColorScheme.fromSeed(seedColor: purple, brightness: Brightness.dark)
             .copyWith(primary: purple, onPrimary: Colors.white, secondary: gold),
+        filledButtonTheme: FilledButtonThemeData(
+            style: FilledButton.styleFrom(
+                minimumSize: const Size(64, 52),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)))),
+        inputDecorationTheme: InputDecorationTheme(
+            filled: true,
+            fillColor: card,
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
       ),
       home: const Home(),
     ));
+
+/// Purple gradient page used by every screen.
+class Shell extends StatelessWidget {
+  const Shell({super.key, required this.title, required this.body, this.actions});
+  final String title;
+  final Widget body;
+  final List<Widget>? actions;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: const BoxDecoration(
+            gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFF26105E), dark])),
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+              title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+              actions: actions),
+          body: body,
+        ),
+      );
+}
+
+Widget panel({required Widget child, Color color = card, VoidCallback? onTap, double pad = 16}) =>
+    Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: color,
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(onTap: onTap, child: Padding(padding: EdgeInsets.all(pad), child: child)),
+      ),
+    );
 
 Future<void> openPage(BuildContext context, Widget page) async {
   final ok = await Permission.manageExternalStorage.request().isGranted ||
@@ -40,42 +87,56 @@ void toShare(BuildContext context) => Navigator.pushReplacement(
 class Home extends StatelessWidget {
   const Home({super.key});
 
-  Widget tile(BuildContext context, String label, IconData icon, Color bg, Color fg, Widget page) =>
+  Widget tile(BuildContext context, String label, String hint, IconData icon, Color color,
+          Color ink, Widget page) =>
       Expanded(
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-              backgroundColor: bg,
-              foregroundColor: fg,
-              padding: const EdgeInsets.symmetric(vertical: 36),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
-          onPressed: () => openPage(context, link.connected ? const SharePage() : page),
-          child: Column(children: [Icon(icon, size: 40), const SizedBox(height: 8), Text(label)]),
+        child: panel(
+          color: color,
+          pad: 20,
+          onTap: () => openPage(context, link.connected ? const SharePage() : page),
+          child: Column(children: [
+            Icon(icon, size: 48, color: ink),
+            const SizedBox(height: 10),
+            Text(label, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ink)),
+            Text(hint, style: TextStyle(fontSize: 12, color: ink)),
+          ]),
         ),
       );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('K-Share')),
+  Widget build(BuildContext context) => Shell(
+        title: 'K-Share',
         body: ListView(padding: const EdgeInsets.all(20), children: [
-          Image.asset('assets/icon/app_icon.png', height: 180),
-          const SizedBox(height: 24),
-          Row(children: [
-            tile(context, 'Send', Icons.send_rounded, purple, Colors.white, const JoinPage()),
-            const SizedBox(width: 14),
-            tile(context, 'Receive', Icons.download_rounded, gold, dark, const HostPage()),
-          ]),
-          const SizedBox(height: 16),
+          Image.asset('assets/icon/app_icon.png', height: 170),
+          const SizedBox(height: 8),
+          const Text('Share Anything. Anywhere Nearby.',
+              textAlign: TextAlign.center, style: TextStyle(fontSize: 16)),
+          const SizedBox(height: 22),
           ListenableBuilder(
             listenable: link,
-            builder: (context, _) => link.connected
-                ? FilledButton.tonalIcon(
-                    onPressed: () => openPage(context, const SharePage()),
-                    icon: const Icon(Icons.check_circle),
-                    label: const Text('Connected. Open sharing'))
-                : const Text(
-                    'Tap Receive on one phone and Send on the other. Once connected, both can send.',
-                    textAlign: TextAlign.center),
+            builder: (context, _) => panel(
+              onTap: link.connected ? () => openPage(context, const SharePage()) : null,
+              child: Row(children: [
+                Icon(link.connected ? Icons.check_circle : Icons.wifi_tethering, color: gold),
+                const SizedBox(width: 12),
+                Expanded(
+                    child: Text(link.connected
+                        ? 'Connected. Tap to open sharing'
+                        : 'Not connected. Use the same Wi-Fi or hotspot')),
+                if (link.connected) const Icon(Icons.chevron_right),
+              ]),
+            ),
           ),
+          Row(children: [
+            tile(context, 'Send', 'Connect to a phone', Icons.send_rounded, purple, Colors.white,
+                const JoinPage()),
+            const SizedBox(width: 12),
+            tile(context, 'Receive', 'Show my code', Icons.download_rounded, gold, dark,
+                const HostPage()),
+          ]),
+          const SizedBox(height: 24),
+          const Text('Kainuwa Digital Africa',
+              textAlign: TextAlign.center, style: TextStyle(color: Colors.white54)),
         ]),
       );
 }
@@ -142,19 +203,40 @@ class _HostState extends State<HostPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Receive')),
+  Widget build(BuildContext context) => Shell(
+        title: 'Receive',
         body: ListView(padding: const EdgeInsets.all(20), children: [
-          const Text('Connection code', textAlign: TextAlign.center),
-          Text(link.code,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 48, color: gold, fontWeight: FontWeight.bold)),
-          const Text('IP address', textAlign: TextAlign.center),
-          for (final a in addresses)
-            Text(a, textAlign: TextAlign.center, style: const TextStyle(fontSize: 24)),
-          const SizedBox(height: 24),
-          Text(problem.isEmpty ? 'Waiting for the other phone' : problem,
-              textAlign: TextAlign.center),
+          const Icon(Icons.wifi_tethering, size: 64, color: gold),
+          const SizedBox(height: 16),
+          panel(
+            color: Colors.white,
+            pad: 20,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('Connection Code',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: dark, fontWeight: FontWeight.w600)),
+              panel(
+                color: lavender,
+                child: Text(link.code,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 46,
+                        letterSpacing: 4,
+                        color: Color(0xFF2E147A),
+                        fontWeight: FontWeight.w800)),
+              ),
+              const Text('IP Address', textAlign: TextAlign.center, style: TextStyle(color: dark)),
+              for (final a in addresses)
+                Text(a,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 22, color: dark, fontWeight: FontWeight.w700)),
+            ]),
+          ),
+          panel(
+              child: Text(problem.isEmpty ? 'Enter this code on the other phone' : problem,
+                  textAlign: TextAlign.center)),
+          OutlinedButton(
+              onPressed: () => Navigator.maybePop(context), child: const Text('Cancel')),
         ]),
       );
 }
@@ -216,29 +298,45 @@ class _JoinState extends State<JoinPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Connect')),
+  Widget build(BuildContext context) => Shell(
+        title: 'Connect',
         body: ListView(padding: const EdgeInsets.all(20), children: [
-          TextButton.icon(
-              onPressed: searching ? null : search,
-              icon: const Icon(Icons.wifi_find),
-              label: Text(searching ? 'Searching' : 'Find phones')),
+          Row(children: [
+            const Expanded(
+                child: Text('Nearby Devices',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+            TextButton.icon(
+                onPressed: searching ? null : search,
+                icon: const Icon(Icons.refresh),
+                label: Text(searching ? 'Searching' : 'Refresh')),
+          ]),
+          if (searching) const LinearProgressIndicator(color: gold),
+          const SizedBox(height: 8),
           for (final a in found)
-            ListTile(
-                leading: const Icon(Icons.phone_android, color: gold),
-                title: Text(a),
-                onTap: () => setState(() => ip.text = a)),
+            panel(
+              color: ip.text == a ? purple : card,
+              onTap: () => setState(() => ip.text = a),
+              child: Row(children: [
+                const Icon(Icons.phone_android, color: gold),
+                const SizedBox(width: 12),
+                Expanded(child: Text(a)),
+                Icon(ip.text == a ? Icons.check_circle : Icons.chevron_right),
+              ]),
+            ),
           TextField(
               controller: ip,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Other phone IP')),
+              decoration: const InputDecoration(labelText: 'IP address')),
+          const SizedBox(height: 12),
           TextField(
               controller: code,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Code')),
+              decoration: const InputDecoration(labelText: '6 digit code')),
           const SizedBox(height: 16),
-          FilledButton(onPressed: connecting ? null : connect, child: const Text('Connect')),
-          const SizedBox(height: 16),
+          FilledButton(
+              onPressed: connecting ? null : connect,
+              child: Text(connecting ? 'Connecting' : 'Connect')),
+          const SizedBox(height: 14),
           Text(status, textAlign: TextAlign.center),
         ]),
       );
@@ -316,13 +414,40 @@ class _ShareState extends State<SharePage> {
     }
   }
 
-  List<Widget> meter(Meter m) => [
-        if (m.value != null) ...[
-          LinearProgressIndicator(value: m.value, color: gold, minHeight: 6),
-          Text(m.text, textAlign: TextAlign.center),
-          const SizedBox(height: 8),
-        ]
-      ];
+  Widget meter(Meter m) => m.value == null
+      ? const SizedBox.shrink()
+      : panel(
+          child: Row(children: [
+            SizedBox(
+              width: 64,
+              height: 64,
+              child: Stack(fit: StackFit.expand, children: [
+                CircularProgressIndicator(
+                    value: m.value, color: gold, backgroundColor: purple, strokeWidth: 6),
+                Center(child: Text('${(m.value! * 100).floor()}%')),
+              ]),
+            ),
+            const SizedBox(width: 14),
+            Expanded(child: Text(m.text, maxLines: 3, overflow: TextOverflow.ellipsis)),
+          ]),
+        );
+
+  Widget fileIcon(String name) {
+    final ext = name.split('.').last.toLowerCase();
+    bool any(String list) => list.split(' ').contains(ext);
+    final icon = any('jpg jpeg png gif webp heic')
+        ? Icons.image
+        : any('mp4 mkv mov avi 3gp webm')
+            ? Icons.movie
+            : any('mp3 m4a wav aac ogg opus')
+                ? Icons.music_note
+                : any('apk apks xapk')
+                    ? Icons.android
+                    : any('zip rar 7z')
+                        ? Icons.folder_zip
+                        : Icons.description;
+    return CircleAvatar(backgroundColor: purple, child: Icon(icon, color: Colors.white));
+  }
 
   @override
   Widget build(BuildContext context) => PopScope(
@@ -330,31 +455,38 @@ class _ShareState extends State<SharePage> {
         onPopInvokedWithResult: (popped, _) {
           if (!popped) open(dir.parent);
         },
-        child: Scaffold(
-          appBar: AppBar(title: Text(dir.path == root ? 'Share files' : nameOf(dir)), actions: [
+        child: Shell(
+          title: dir.path == root ? 'Share Files' : nameOf(dir),
+          actions: [
             IconButton(
                 tooltip: 'Select all', onPressed: selectAll, icon: const Icon(Icons.select_all)),
-          ]),
+          ],
           body: Column(children: [
             Expanded(
               child: ListView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 itemCount: entries.length,
                 itemBuilder: (_, i) {
                   final e = entries[i];
                   if (e is Directory) {
-                    return ListTile(
-                        leading: const Icon(Icons.folder, color: gold),
+                    return panel(
+                        pad: 0,
+                        child: ListTile(
+                        leading: const Icon(Icons.folder, size: 40, color: gold),
                         title: Text(nameOf(e)),
                         trailing: Checkbox(
                             value: selected.contains(e.path),
                             onChanged: (v) => toggle(e.path, v!)),
-                        onTap: () => open(e));
+                        onTap: () => open(e)));
                   }
-                  return CheckboxListTile(
+                  return panel(
+                      pad: 0,
+                      child: CheckboxListTile(
+                      secondary: fileIcon(nameOf(e)),
                       title: Text(nameOf(e)),
                       subtitle: Text(sizeText(sizes[e.path] ?? 0)),
                       value: selected.contains(e.path),
-                      onChanged: (v) => toggle(e.path, v!));
+                      onChanged: (v) => toggle(e.path, v!)));
                 },
               ),
             ),
@@ -375,8 +507,8 @@ class _ShareState extends State<SharePage> {
                             TextButton(
                                 onPressed: link.disconnect, child: const Text('Disconnect')),
                         ]),
-                        ...meter(link.out),
-                        ...meter(link.into),
+                        meter(link.out),
+                        meter(link.into),
                         if (link.out.value != null || link.into.value != null)
                           OutlinedButton(onPressed: link.cancel, child: const Text('Cancel')),
                         FilledButton(
