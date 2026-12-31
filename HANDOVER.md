@@ -76,3 +76,15 @@ The design must keep working behaviour: after connecting, both phones send and r
 - Both apps must stay open; no resume; empty folders and hidden files are skipped
 - Android 11+ is the target; Android 10 may refuse file access
 - MANAGE_EXTERNAL_STORAGE needs Google Play approval
+
+## 8. New owner requirements (31 Dec 2026, do these next, in this order)
+1. Theme setting: Light, Dark and System (default System). Save the choice. Replace hard-coded dark colours with theme colours
+2. Main screen is a categorised file library, not two big Send/Receive buttons: tabs for Apps, Videos (also grouped by folder), Photos, Audio, Documents, Files (current browser)
+3. Send and Receive become floating buttons
+4. Selection stays across tabs, with a bar showing count and size
+5. Xender is only a reference for organisation. Do not copy its look or branding; keep the K-Share purple and gold identity
+Notes: Apps tab needs installed app list and APK paths (needs a plugin or native code, check package visibility rules). Media tabs can scan storage using the existing all-files permission.
+
+Status of section 8 (version 1.8.0+9, k-share-phase9.zip, NOT built or tested):
+- Done: System/Light/Dark saved (menu on main screen); main screen is lib/home.dart with Videos (by folder), Photos, Audio, Docs, Files tabs; floating Send and Receive; selection across tabs; SharePage removed
+- Left: Apps tab (installed APKs), thumbnails, checking light theme contrast

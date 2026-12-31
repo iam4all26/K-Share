@@ -1,8 +1,8 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'home.dart';
 import 'scan.dart';
 import 'transfer.dart';
 
@@ -12,29 +12,50 @@ const dark = Color(0xFF0B0B14);
 const root = '/storage/emulated/0';
 final link = Link();
 
-const card = Color(0xFF1C1640);
 const lavender = Color(0xFFEDE8FF);
 
-void main() => runApp(MaterialApp(
+final themeMode = ValueNotifier(ThemeMode.system);
+
+Future<void> setTheme(ThemeMode mode) async {
+  themeMode.value = mode;
+  await (await SharedPreferences.getInstance()).setInt('theme', mode.index);
+}
+
+ThemeData appTheme(Brightness b) {
+  final isDark = b == Brightness.dark;
+  final scheme = ColorScheme.fromSeed(seedColor: purple, brightness: b)
+      .copyWith(primary: purple, onPrimary: Colors.white);
+  return ThemeData(
+    colorScheme: scheme,
+    scaffoldBackgroundColor: isDark ? dark : const Color(0xFFF7F5FF),
+    appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0),
+    filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+            minimumSize: const Size(64, 52),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)))),
+    inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
+  );
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final saved = (await SharedPreferences.getInstance()).getInt('theme');
+  if (saved != null) themeMode.value = ThemeMode.values[saved];
+  runApp(ValueListenableBuilder(
+    valueListenable: themeMode,
+    builder: (_, mode, __) => MaterialApp(
       title: 'K-Share',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        scaffoldBackgroundColor: dark,
-        appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0),
-        colorScheme: ColorScheme.fromSeed(seedColor: purple, brightness: Brightness.dark)
-            .copyWith(primary: purple, onPrimary: Colors.white, secondary: gold),
-        filledButtonTheme: FilledButtonThemeData(
-            style: FilledButton.styleFrom(
-                minimumSize: const Size(64, 52),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)))),
-        inputDecorationTheme: InputDecorationTheme(
-            filled: true,
-            fillColor: card,
-            border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
-      ),
+      themeMode: mode,
+      theme: appTheme(Brightness.light),
+      darkTheme: appTheme(Brightness.dark),
       home: const Home(),
-    ));
+    ),
+  ));
+}
 
 /// Purple gradient page used by every screen.
 class Shell extends StatelessWidget {
@@ -44,31 +65,23 @@ class Shell extends StatelessWidget {
   final List<Widget>? actions;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-        decoration: const BoxDecoration(
-            gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xFF26105E), dark])),
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: AppBar(
-              title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-              actions: actions),
-          body: body,
-        ),
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(
+            title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+            actions: actions),
+        body: body,
       );
 }
 
-Widget panel({required Widget child, Color color = card, VoidCallback? onTap, double pad = 16}) =>
+Widget panel({required Widget child, Color? color, VoidCallback? onTap, double pad = 16}) =>
     Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: color,
+      child: Builder(builder: (context) => Material(
+        color: color ?? Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(22),
         clipBehavior: Clip.antiAlias,
         child: InkWell(onTap: onTap, child: Padding(padding: EdgeInsets.all(pad), child: child)),
-      ),
+      )),
     );
 
 Future<void> openPage(BuildContext context, Widget page) async {
@@ -83,65 +96,7 @@ Future<void> openPage(BuildContext context, Widget page) async {
   Navigator.push(context, MaterialPageRoute(builder: (_) => page));
 }
 
-void toShare(BuildContext context) => Navigator.pushReplacement(
-    context, MaterialPageRoute(builder: (_) => const SharePage()));
-
-class Home extends StatelessWidget {
-  const Home({super.key});
-
-  Widget tile(BuildContext context, String label, String hint, IconData icon, Color color,
-          Color ink, Widget page) =>
-      Expanded(
-        child: panel(
-          color: color,
-          pad: 20,
-          onTap: () => openPage(context, link.connected ? const SharePage() : page),
-          child: Column(children: [
-            Icon(icon, size: 48, color: ink),
-            const SizedBox(height: 10),
-            Text(label, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ink)),
-            Text(hint, style: TextStyle(fontSize: 12, color: ink)),
-          ]),
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) => Shell(
-        title: 'K-Share',
-        body: ListView(padding: const EdgeInsets.all(20), children: [
-          Image.asset('assets/icon/app_icon.png', height: 170),
-          const SizedBox(height: 8),
-          const Text('Share Anything. Anywhere Nearby.',
-              textAlign: TextAlign.center, style: TextStyle(fontSize: 16)),
-          const SizedBox(height: 22),
-          ListenableBuilder(
-            listenable: link,
-            builder: (context, _) => panel(
-              onTap: link.connected ? () => openPage(context, const SharePage()) : null,
-              child: Row(children: [
-                Icon(link.connected ? Icons.check_circle : Icons.wifi_tethering, color: gold),
-                const SizedBox(width: 12),
-                Expanded(
-                    child: Text(link.connected
-                        ? 'Connected. Tap to open sharing'
-                        : 'Not connected. Use the same Wi-Fi or hotspot')),
-                if (link.connected) const Icon(Icons.chevron_right),
-              ]),
-            ),
-          ),
-          Row(children: [
-            tile(context, 'Send', 'Connect to a phone', Icons.send_rounded, purple, Colors.white,
-                const JoinPage()),
-            const SizedBox(width: 12),
-            tile(context, 'Receive', 'Show my code', Icons.download_rounded, gold, dark,
-                const HostPage()),
-          ]),
-          const SizedBox(height: 24),
-          const Text('Kainuwa Digital Africa',
-              textAlign: TextAlign.center, style: TextStyle(color: Colors.white54)),
-        ]),
-      );
-}
+void toShare(BuildContext context) => Navigator.pop(context);
 
 class HostPage extends StatefulWidget {
   const HostPage({super.key});
@@ -336,7 +291,7 @@ class _JoinState extends State<JoinPage> {
           const SizedBox(height: 8),
           for (final a in found)
             panel(
-              color: ip.text == a ? purple : card,
+              color: ip.text == a ? purple.withAlpha(90) : null,
               onTap: () => setState(() => ip.text = a),
               child: Row(children: [
                 const Icon(Icons.phone_android, color: gold),
@@ -364,185 +319,3 @@ class _JoinState extends State<JoinPage> {
       );
 }
 
-class SharePage extends StatefulWidget {
-  const SharePage({super.key});
-  @override
-  State<SharePage> createState() => _ShareState();
-}
-
-class _ShareState extends State<SharePage> {
-  final selected = <String>{};
-  final sizes = <String, int>{};
-  Directory dir = Directory(root);
-  List<FileSystemEntity> entries = [];
-
-  @override
-  void initState() {
-    super.initState();
-    WakelockPlus.enable();
-    open(dir);
-  }
-
-  @override
-  void dispose() {
-    WakelockPlus.disable();
-    super.dispose();
-  }
-
-  String nameOf(FileSystemEntity e) => e.path.split('/').last;
-
-  void toggle(String path, bool on) =>
-      setState(() => on ? selected.add(path) : selected.remove(path));
-
-  Future<void> open(Directory d) async {
-    try {
-      final list = await d.list().where((e) => !nameOf(e).startsWith('.')).toList();
-      list.sort((a, b) {
-        if ((a is Directory) != (b is Directory)) return a is Directory ? -1 : 1;
-        return nameOf(a).toLowerCase().compareTo(nameOf(b).toLowerCase());
-      });
-      for (final f in list.whereType<File>()) {
-        sizes[f.path] = (await f.stat()).size;
-      }
-      if (mounted) {
-        setState(() {
-          dir = d;
-          entries = list;
-        });
-      }
-    } catch (_) {
-      snack('Cannot open this folder.');
-    }
-  }
-
-  void snack(String text) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  void selectAll() {
-    final files = [for (final e in entries) if (e is File) e.path];
-    setState(() {
-      files.every(selected.contains) ? selected.removeAll(files) : selected.addAll(files);
-    });
-  }
-
-  Future<void> send() async {
-    try {
-      final items = await expand(selected);
-      if (items.isEmpty) return snack('There are no files in that selection.');
-      await link.send(items);
-    } catch (e) {
-      snack('Could not send: $e');
-    }
-  }
-
-  Widget meter(Meter m) => m.value == null
-      ? const SizedBox.shrink()
-      : panel(
-          child: Row(children: [
-            SizedBox(
-              width: 64,
-              height: 64,
-              child: Stack(fit: StackFit.expand, children: [
-                CircularProgressIndicator(
-                    value: m.value, color: gold, backgroundColor: purple, strokeWidth: 6),
-                Center(child: Text('${(m.value! * 100).floor()}%')),
-              ]),
-            ),
-            const SizedBox(width: 14),
-            Expanded(child: Text(m.text, maxLines: 3, overflow: TextOverflow.ellipsis)),
-          ]),
-        );
-
-  Widget fileIcon(String name) {
-    final ext = name.split('.').last.toLowerCase();
-    bool any(String list) => list.split(' ').contains(ext);
-    final icon = any('jpg jpeg png gif webp heic')
-        ? Icons.image
-        : any('mp4 mkv mov avi 3gp webm')
-            ? Icons.movie
-            : any('mp3 m4a wav aac ogg opus')
-                ? Icons.music_note
-                : any('apk apks xapk')
-                    ? Icons.android
-                    : any('zip rar 7z')
-                        ? Icons.folder_zip
-                        : Icons.description;
-    return CircleAvatar(backgroundColor: purple, child: Icon(icon, color: Colors.white));
-  }
-
-  @override
-  Widget build(BuildContext context) => PopScope(
-        canPop: dir.path == root,
-        onPopInvokedWithResult: (popped, _) {
-          if (!popped) open(dir.parent);
-        },
-        child: Shell(
-          title: dir.path == root ? 'Share Files' : nameOf(dir),
-          actions: [
-            IconButton(
-                tooltip: 'Select all', onPressed: selectAll, icon: const Icon(Icons.select_all)),
-          ],
-          body: Column(children: [
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                itemCount: entries.length,
-                itemBuilder: (_, i) {
-                  final e = entries[i];
-                  if (e is Directory) {
-                    return panel(
-                        pad: 0,
-                        child: ListTile(
-                        leading: const Icon(Icons.folder, size: 40, color: gold),
-                        title: Text(nameOf(e)),
-                        trailing: Checkbox(
-                            value: selected.contains(e.path),
-                            onChanged: (v) => toggle(e.path, v!)),
-                        onTap: () => open(e)));
-                  }
-                  return panel(
-                      pad: 0,
-                      child: CheckboxListTile(
-                      secondary: fileIcon(nameOf(e)),
-                      title: Text(nameOf(e)),
-                      subtitle: Text(sizeText(sizes[e.path] ?? 0)),
-                      value: selected.contains(e.path),
-                      onChanged: (v) => toggle(e.path, v!)));
-                },
-              ),
-            ),
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: ListenableBuilder(
-                  listenable: link,
-                  builder: (context, _) => Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(children: [
-                          Icon(link.connected ? Icons.check_circle : Icons.link_off, color: gold),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(link.note)),
-                          if (link.connected)
-                            TextButton(
-                                onPressed: link.disconnect, child: const Text('Disconnect')),
-                        ]),
-                        meter(link.out),
-                        meter(link.into),
-                        if (link.out.value != null || link.into.value != null)
-                          OutlinedButton(onPressed: link.cancel, child: const Text('Cancel')),
-                        FilledButton(
-                            onPressed: link.connected && !link.sending && selected.isNotEmpty
-                                ? send
-                                : null,
-                            child: Text('Send ${selected.length} item(s)')),
-                      ]),
-                ),
-              ),
-            ),
-          ]),
-        ),
-      );
-}
