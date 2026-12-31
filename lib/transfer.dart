@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart';
 
 const port = 45870;
 const block = 1024 * 1024;
-const saveDir = '/storage/emulated/0/Download/K-Share';
+const saveDir = '/storage/emulated/0/K-Share';
 
 typedef Progress = void Function(String name, int done, int total);
 
@@ -30,6 +30,21 @@ class Reader {
   }
 
   void unread(Uint8List b) => _rest = b;
+
+  Future<Uint8List> take(int n, [int seconds = 30]) async {
+    final out = BytesBuilder(copy: false);
+    while (out.length < n) {
+      final c = await next(seconds);
+      final need = n - out.length;
+      if (c.length > need) {
+        unread(c.sublist(need));
+        out.add(c.sublist(0, need));
+      } else {
+        out.add(c);
+      }
+    }
+    return out.takeBytes();
+  }
 
   Future<String> line([int seconds = 30]) async {
     final out = BytesBuilder();
@@ -127,139 +142,6 @@ Future<Map<String, String>> expand(Iterable<String> selected) async {
   return out;
 }
 
-class Receiver {
-  Receiver({required this.approve, required this.onProgress, required this.onStatus, required this.onLink});
-  final Future<bool> Function(String from) approve;
-  final Progress onProgress;
-  final void Function(String) onStatus;
-  final void Function(bool) onLink;
-  final code = (100000 + Random.secure().nextInt(900000)).toString();
-  ServerSocket? _server;
-  Socket? _active;
-  String? _trusted;
-  bool _busy = false, _cancelled = false, _asking = false;
-  int _wrong = 0;
-
-  Future<void> start() async {
-    await Directory(saveDir).create(recursive: true);
-    _server = await ServerSocket.bind(InternetAddress.anyIPv4, port);
-    _server!.listen(_handle);
-  }
-
-  Future<void> stop() async {
-    final s = _active;
-    _active = null;
-    s?.destroy();
-    await _server?.close();
-  }
-
-  void cancel() {
-    _cancelled = true;
-    _active?.destroy();
-  }
-
-  Future<void> _handle(Socket s) async {
-    s.done.ignore();
-    final r = Reader(s);
-    File? part;
-    RandomAccessFile? out;
-    try {
-      final from = s.remoteAddress.address;
-      final hello = jsonDecode(await r.line(10)) as Map<String, dynamic>;
-      if (hello['probe'] == true) {
-        s.write('KSHARE\n');
-        await s.flush();
-        await s.close();
-        return;
-      }
-      if (hello['code'] != code) {
-        s.write('BADCODE\n');
-        await s.flush();
-        if (++_wrong >= 5) {
-          onStatus('Too many wrong codes. Go back and open Receive again.');
-          await _server?.close();
-        }
-        return;
-      }
-      if (from != _trusted) {
-        if (_busy || _asking) return;
-        _asking = true;
-        final ok = await approve(from);
-        _asking = false;
-        if (!ok) {
-          s.write('NO\n');
-          await s.flush();
-          return;
-        }
-        _trusted = from;
-      }
-      _active?.destroy();
-      _active = s;
-      _busy = false;
-      s.write('OK\n');
-      await s.flush();
-      onLink(true);
-
-      while (true) {
-        final head = jsonDecode(await r.line(86400)) as Map<String, dynamic>;
-        _busy = true;
-        _cancelled = false;
-        final files = (head['files'] as List).cast<Map<String, dynamic>>();
-        final total = files.fold<int>(0, (a, f) => a + (f['s'] as int));
-        var done = 0;
-        final clock = Stopwatch()..start();
-        for (final f in files) {
-          final parts = _safeParts(f['n'] as String);
-          final name = parts.isEmpty ? 'file' : parts.removeLast();
-          final dir = [saveDir, ...parts].join('/');
-          await Directory(dir).create(recursive: true);
-          var left = f['s'] as int;
-          part = File('$dir/.$name.part');
-          out = await part.open(mode: FileMode.write);
-          final buf = BytesBuilder(copy: false);
-          while (left > 0) {
-            var c = await r.next();
-            if (c.length > left) {
-              r.unread(c.sublist(left));
-              c = c.sublist(0, left);
-            }
-            buf.add(c);
-            left -= c.length;
-            done += c.length;
-            if (buf.length >= block || left == 0) {
-              await out!.writeFrom(buf.takeBytes());
-              onProgress(name, done, total);
-            }
-          }
-          await out!.close();
-          out = null;
-          await part.rename(_freeFile(dir, name).path);
-          part = null;
-        }
-        _busy = false;
-        s.write('DONE\n');
-        await s.flush();
-        final secs = max(clock.elapsedMilliseconds, 1) / 1000;
-        onStatus('Saved ${files.length} file(s), ${sizeText(total)}, to Download/K-Share. '
-            'Average ${(total / block / secs).toStringAsFixed(1)} MB/s');
-      }
-    } catch (e) {
-      if (identical(_active, s) && _busy) {
-        onStatus(_cancelled ? 'Cancelled.' : 'Transfer failed: $e');
-      }
-    } finally {
-      await out?.close();
-      if (part != null && await part.exists()) await part.delete();
-      s.destroy();
-      if (identical(_active, s)) {
-        _active = null;
-        _busy = false;
-        onLink(false);
-      }
-    }
-  }
-}
-
 String sizeText(int b) {
   if (b < 1024) return '$b B';
   if (b < block) return '${(b / 1024).toStringAsFixed(0)} KB';
@@ -267,88 +149,312 @@ String sizeText(int b) {
   return '${(b / block / 1024).toStringAsFixed(2)} GB';
 }
 
-/// The sender's connection. It outlives the Send screen.
+
+const _groups = {
+  'kshare-images': 'jpg jpeg png gif webp heic bmp',
+  'kshare-videos': 'mp4 mkv mov avi 3gp webm',
+  'kshare-audio': 'mp3 m4a wav aac ogg opus flac amr',
+  'kshare-documents': 'pdf doc docx xls xlsx ppt pptx txt csv epub',
+  'kshare-zips': 'zip rar 7z tar gz',
+  'kshare-apks': 'apk apks xapk',
+};
+
+/// Single files are grouped by type. Sent folders keep their structure.
+String _folderFor(List<String> parents, String name) {
+  if (parents.isNotEmpty) return [saveDir, 'kshare-folders', ...parents].join('/');
+  final ext = name.split('.').last.toLowerCase();
+  for (final g in _groups.entries) {
+    if (g.value.split(' ').contains(ext)) return '$saveDir/${g.key}';
+  }
+  return '$saveDir/kshare-others';
+}
+
+/// Progress of one direction.
+class Meter {
+  double? value;
+  String text = '';
+  final _clock = Stopwatch()..start();
+  int _ms = 0, _done = 0;
+
+  void start() {
+    _ms = _clock.elapsedMilliseconds;
+    _done = 0;
+    value = 0;
+  }
+
+  bool update(String verb, String name, int done, int total) {
+    final ms = _clock.elapsedMilliseconds;
+    if (ms - _ms < 400 && done < total) return false;
+    final speed = (done - _done) / block / ((ms - _ms + 1) / 1000);
+    _ms = ms;
+    _done = done;
+    value = total == 0 ? 1 : done / total;
+    text = '$verb $name\n${sizeText(done)} of ${sizeText(total)} at ${speed.toStringAsFixed(1)} MB/s';
+    return true;
+  }
+}
+
+class _Incoming {
+  _Incoming(this.files) : total = files.fold<int>(0, (a, f) => a + (f['s'] as int));
+  final List<Map<String, dynamic>> files;
+  final int total;
+  int index = 0, left = 0, done = 0;
+  String dir = '', name = '';
+  File? part;
+  RandomAccessFile? out;
+}
+
+const _header = 1, _data = 2, _ack = 3, _bye = 4;
+
+/// One connection that both phones send and receive over.
 class Link extends ChangeNotifier {
   Socket? _socket;
-  Completer<String>? _reply;
-  String host = '', _code = '';
-  bool connected = false, _cancelled = false;
+  ServerSocket? _server;
+  Future<void> _tail = Future.value();
+  Completer<void>? _waiting;
+  Future<bool> Function(String from)? approve;
+  String code = '', note = '';
+  String? _host, _trusted;
+  String _hostCode = '';
+  bool connected = false, sending = false, _asking = false;
+  int _wrong = 0;
+  final out = Meter(), into = Meter();
 
-  Future<String> _wait(int seconds) =>
-      (_reply = Completer<String>()).future.timeout(Duration(seconds: seconds));
+  Future<void> host() async {
+    if (_server != null) return;
+    code = (100000 + Random.secure().nextInt(900000)).toString();
+    _wrong = 0;
+    _host = null;
+    _server = await ServerSocket.bind(InternetAddress.anyIPv4, port);
+    _server!.listen(_accept);
+  }
+
+  Future<void> stopHosting() async {
+    final s = _server;
+    _server = null;
+    _trusted = null;
+    await s?.close();
+  }
+
+  Future<void> _accept(Socket s) async {
+    s.done.ignore();
+    final r = Reader(s);
+    try {
+      final from = s.remoteAddress.address;
+      final hello = jsonDecode(await r.line(10)) as Map<String, dynamic>;
+      if (hello['probe'] == true) {
+        s.write('KSHARE\n');
+        await s.flush();
+        await s.close();
+      } else if (hello['code'] != code) {
+        s.write('BADCODE\n');
+        await s.flush();
+        if (++_wrong >= 5) await stopHosting();
+      } else {
+        if (from != _trusted) {
+          if (connected || _asking || approve == null) return s.destroy();
+          _asking = true;
+          final ok = await approve!(from);
+          _asking = false;
+          if (!ok) {
+            s.write('NO\n');
+            await s.flush();
+            return s.destroy();
+          }
+          _trusted = from;
+        }
+        if (_socket != null) _drop(_socket!);
+        s.write('OK\n');
+        await s.flush();
+        _attach(s, r);
+        return;
+      }
+      s.destroy();
+    } catch (_) {
+      _asking = false;
+      s.destroy();
+    }
+  }
 
   /// Returns null on success, otherwise the reason.
-  Future<String?> connect(String address, String code) async {
-    disconnect();
+  Future<String?> join(String address, String code) async {
+    Socket? s;
     try {
-      final s = await Socket.connect(address, port, timeout: const Duration(seconds: 8));
-      _socket = s;
+      await stopHosting();
+      s = await Socket.connect(address, port, timeout: const Duration(seconds: 8));
       s.done.ignore();
-      s.cast<List<int>>().transform(utf8.decoder).transform(const LineSplitter()).listen(
-          (line) {
-            if (_reply?.isCompleted == false) _reply!.complete(line);
-          },
-          onDone: () => _lost(s),
-          onError: (_) => _lost(s),
-          cancelOnError: true);
-      final answer = _wait(60);
+      final r = Reader(s);
       s.write('${jsonEncode({'code': code})}\n');
-      final a = await answer;
-      if (a != 'OK') {
-        disconnect();
-        return a == 'BADCODE' ? 'Wrong code. Check the receiving phone.' : 'The receiver declined.';
+      final answer = await r.line(60);
+      if (answer != 'OK') {
+        s.destroy();
+        return answer == 'BADCODE' ? 'Wrong code. Check the other phone.' : 'The other phone declined.';
       }
-      host = address;
-      _code = code;
-      connected = true;
-      notifyListeners();
+      _host = address;
+      _hostCode = code;
+      _attach(s, r);
       return null;
     } catch (e) {
-      disconnect();
+      s?.destroy();
       return 'Could not connect: $e';
     }
   }
 
-  void _lost(Socket s) {
-    if (!identical(s, _socket)) return;
-    if (_reply?.isCompleted == false) {
-      _reply!.completeError(const SocketException('Connection closed'));
-    }
-    disconnect();
+  void _attach(Socket s, Reader r) {
+    _socket = s;
+    _tail = Future.value();
+    connected = true;
+    note = 'Connected. Either phone can send.';
+    notifyListeners();
+    _read(s, r);
   }
 
-  void disconnect() {
-    final s = _socket;
+  /// Writes are queued so that data and replies never mix.
+  Future<void> _frame(Socket s, int type, List<int> body) {
+    final frame = Uint8List(5 + body.length)..[0] = type;
+    ByteData.sublistView(frame).setUint32(1, body.length);
+    frame.setRange(5, frame.length, body);
+    return _tail = _tail.then((_) async {
+      if (!identical(s, _socket)) throw const SocketException('Connection closed');
+      s.add(frame);
+      await s.flush();
+    });
+  }
+
+  Future<void> _read(Socket s, Reader r) async {
+    _Incoming? job;
+    var goodbye = false;
+
+    // Finishes complete files and opens the next one.
+    Future<void> advance() async {
+      final j = job!;
+      while (j.left == 0) {
+        if (j.out != null) {
+          await j.out!.close();
+          j.out = null;
+          await j.part!.rename(_freeFile(j.dir, j.name).path);
+          j.part = null;
+        }
+        if (j.index == j.files.length) {
+          job = null;
+          into.value = null;
+          note = 'Received ${j.files.length} file(s), ${sizeText(j.total)}, into the K-Share folder.';
+          notifyListeners();
+          _frame(s, _ack, const []).ignore();
+          return;
+        }
+        final f = j.files[j.index++];
+        final parts = _safeParts(f['n'] as String);
+        j.name = parts.isEmpty ? 'file' : parts.removeLast();
+        j.dir = _folderFor(parts, j.name);
+        await Directory(j.dir).create(recursive: true);
+        j.left = f['s'] as int;
+        j.part = File('${j.dir}/.${j.name}.part');
+        j.out = await j.part!.open(mode: FileMode.write);
+      }
+    }
+
+    try {
+      while (true) {
+        final h = await r.take(5, 86400);
+        final length = ByteData.sublistView(h).getUint32(1);
+        if (length > 4 * block) throw const FormatException('Frame too big');
+        final body = await r.take(length);
+        if (h[0] == _header) {
+          final list = (jsonDecode(utf8.decode(body)) as List).cast<Map<String, dynamic>>();
+          job = _Incoming(list);
+          into.start();
+          await advance();
+        } else if (h[0] == _data && job != null) {
+          final j = job!;
+          if (body.length > j.left) throw const FormatException('Too much data');
+          await j.out!.writeFrom(body);
+          j.left -= body.length;
+          j.done += body.length;
+          if (into.update('Receiving', j.name, j.done, j.total)) notifyListeners();
+          await advance();
+        } else if (h[0] == _ack) {
+          if (_waiting?.isCompleted == false) _waiting!.complete();
+        } else if (h[0] == _bye) {
+          goodbye = true;
+          break;
+        }
+      }
+    } catch (_) {
+      // The connection ended.
+    } finally {
+      try {
+        await job?.out?.close();
+        await job?.part?.delete();
+      } catch (_) {}
+      if (identical(s, _socket)) {
+        _drop(s);
+        if (goodbye) {
+          _host = null;
+          await stopHosting();
+        } else {
+          await _rejoin();
+        }
+      }
+    }
+  }
+
+  void _drop(Socket s) {
+    if (!identical(s, _socket)) return;
     _socket = null;
     connected = false;
-    s?.destroy();
+    into.value = null;
+    note = 'Disconnected.';
+    s.destroy();
+    if (_waiting?.isCompleted == false) {
+      _waiting!.completeError(const SocketException('Connection closed'));
+    }
     notifyListeners();
   }
 
-  void cancel() {
-    _cancelled = true;
-    final s = _socket;
-    if (s != null) _lost(s);
+  /// The phone that joined reconnects once; the other one is still listening.
+  Future<void> _rejoin() async {
+    final h = _host;
+    if (h != null) await join(h, _hostCode);
   }
 
-  Future<String> send(Map<String, String> items, Progress onProgress) async {
+  Future<void> disconnect() async {
     final s = _socket;
-    if (s == null) return 'Not connected.';
-    _cancelled = false;
+    _host = null;
+    if (s != null) {
+      try {
+        await _frame(s, _bye, const []).timeout(const Duration(seconds: 2));
+      } catch (_) {}
+      _drop(s);
+    }
+    await stopHosting();
+  }
+
+  Future<void> cancel() async {
+    final s = _socket;
+    if (s == null) return;
+    _drop(s);
+    note = 'Cancelled.';
+    await _rejoin();
+  }
+
+  Future<void> send(Map<String, String> items) async {
+    final s = _socket;
+    if (s == null || sending) return;
+    sending = true;
+    out.start();
+    notifyListeners();
     try {
       final files = [for (final p in items.keys) File(p)];
       final names = items.values.toList();
       final sizes = [for (final f in files) await f.length()];
       final total = sizes.fold<int>(0, (a, b) => a + b);
-      final answer = _wait(86400);
-      answer.ignore();
-      s.write('${jsonEncode({
-        'files': [
-          for (var i = 0; i < files.length; i++) {'n': names[i], 's': sizes[i]}
-        ]
-      })}\n');
+      final ack = (_waiting = Completer<void>()).future;
+      ack.ignore();
+      await _frame(s, _header, utf8.encode(jsonEncode([
+        for (var i = 0; i < files.length; i++) {'n': names[i], 's': sizes[i]}
+      ])));
       var done = 0;
-      final clock = Stopwatch()..start();
       final buffer = Uint8List(block);
       for (var i = 0; i < files.length; i++) {
         final input = await files[i].open();
@@ -356,28 +462,27 @@ class Link extends ChangeNotifier {
           var left = sizes[i];
           while (left > 0) {
             final n = await input.readInto(buffer, 0, min(block, left));
-            if (!identical(s, _socket)) throw const SocketException('Connection closed');
             if (n <= 0) throw FileSystemException('File changed while sending', files[i].path);
-            s.add(Uint8List.fromList(Uint8List.sublistView(buffer, 0, n)));
-            await s.flush();
+            await _frame(s, _data, Uint8List.sublistView(buffer, 0, n));
             left -= n;
             done += n;
-            onProgress(names[i], done, total);
+            if (out.update('Sending', names[i], done, total)) notifyListeners();
           }
         } finally {
           await input.close();
         }
       }
-      if (await answer.timeout(const Duration(seconds: 60)) != 'DONE') {
-        throw const SocketException('No confirmation');
-      }
-      final secs = max(clock.elapsedMilliseconds, 1) / 1000;
-      return 'Sent ${sizeText(total)}. Average ${(total / block / secs).toStringAsFixed(1)} MB/s';
+      await ack.timeout(const Duration(seconds: 60));
+      note = 'Sent ${files.length} file(s), ${sizeText(total)}.';
     } catch (e) {
-      // A half-sent stream cannot be reused, so open a fresh connection.
-      final why = _cancelled ? 'Cancelled.' : 'Could not send: $e';
-      await connect(host, _code);
-      return why;
+      if (identical(s, _socket)) {
+        _drop(s);
+        note = 'Could not send: $e';
+        await _rejoin();
+      }
     }
+    sending = false;
+    out.value = null;
+    notifyListeners();
   }
 }

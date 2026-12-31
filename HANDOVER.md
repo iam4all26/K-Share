@@ -39,10 +39,15 @@ Phase 5, version 1.4.0+5 (k-share-phase5.zip delivered; NOT yet confirmed to bui
 - Connection survives leaving the Send screen; cancel or a failed send reconnects
 - File sizes in the browser and in progress
 
-## Protocol (changed in Phase 5; both phones must match)
-1. Sender sends {"code":"123456"}; receiver replies BADCODE, NO or OK
-2. Per batch: {"files":[{"n":relative path,"s":bytes}]} line, then all bytes back to back; receiver replies DONE
-3. The socket stays open. An approved IP reconnects without a new prompt while Receive is open
+Phase 6, version 1.5.0+6 (k-share-phase6.zip delivered; NOT yet confirmed to build or work)
+- Both phones send and receive on one connection (Link class in lib/transfer.dart; main.dart rewritten: Home, HostPage, JoinPage, SharePage)
+- Saves to /storage/emulated/0/K-Share (no longer Download): kshare-images, -videos, -audio, -documents, -zips, -apks, -others, and kshare-folders for sent folders
+
+## Protocol (changed in Phase 6; both phones must match)
+1. Joiner sends line {"code":"123456"}; host replies BADCODE, NO or OK
+2. Then binary frames both ways: 1 type byte, 4 byte big-endian length, body
+   1 = JSON list [{"n":relative path,"s":bytes}], 2 = data, 3 = batch received, 4 = goodbye
+3. Cancel drops the socket (both directions); the joiner reconnects once
 - Discovery: {"probe":true} gets the reply KSHARE
 
 ## Known limits
@@ -53,7 +58,7 @@ Phase 5, version 1.4.0+5 (k-share-phase5.zip delivered; NOT yet confirmed to bui
 - 5 wrong codes stops the receiver
 
 ## To do, in order
-1. Build and test Phases 3 to 5, then the mock-up design and history
+1. Build and test Phase 6, then the mock-up design and history
 2. Speed tests on newer phones (deferred, owner's phone is old): one 100 MB+ file, Bluetooth off, 5 GHz hotspot, swap which phone hosts, compare with Xender
 3. If K-Share is much slower than Xender: try parallel TCP streams and an Android WifiLock
 4. Foreground service and keep-awake during transfers

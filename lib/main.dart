@@ -22,9 +22,20 @@ void main() => runApp(MaterialApp(
       home: const Home(),
     ));
 
-Future<bool> storageAccess() async =>
-    await Permission.manageExternalStorage.request().isGranted ||
-    await Permission.storage.request().isGranted;
+Future<void> openPage(BuildContext context, Widget page) async {
+  final ok = await Permission.manageExternalStorage.request().isGranted ||
+      await Permission.storage.request().isGranted;
+  if (!context.mounted) return;
+  if (!ok) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Allow file access to use K-Share.')));
+    return;
+  }
+  Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+}
+
+void toShare(BuildContext context) => Navigator.pushReplacement(
+    context, MaterialPageRoute(builder: (_) => const SharePage()));
 
 class Home extends StatelessWidget {
   const Home({super.key});
@@ -37,16 +48,7 @@ class Home extends StatelessWidget {
               foregroundColor: fg,
               padding: const EdgeInsets.symmetric(vertical: 36),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
-          onPressed: () async {
-            final ok = await storageAccess();
-            if (!context.mounted) return;
-            if (!ok) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Allow file access to use K-Share.')));
-              return;
-            }
-            Navigator.push(context, MaterialPageRoute(builder: (_) => page));
-          },
+          onPressed: () => openPage(context, link.connected ? const SharePage() : page),
           child: Column(children: [Icon(icon, size: 40), const SizedBox(height: 8), Text(label)]),
         ),
       );
@@ -58,88 +60,59 @@ class Home extends StatelessWidget {
           Image.asset('assets/icon/app_icon.png', height: 180),
           const SizedBox(height: 24),
           Row(children: [
-            tile(context, 'Send', Icons.send_rounded, purple, Colors.white, const SendPage()),
+            tile(context, 'Send', Icons.send_rounded, purple, Colors.white, const JoinPage()),
             const SizedBox(width: 14),
-            tile(context, 'Receive', Icons.download_rounded, gold, dark, const ReceivePage()),
+            tile(context, 'Receive', Icons.download_rounded, gold, dark, const HostPage()),
           ]),
-          const SizedBox(height: 24),
-          const Text(
-              'For the fastest transfer, turn on a 5 GHz hotspot on one phone and connect the other to it.',
-              textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          ListenableBuilder(
+            listenable: link,
+            builder: (context, _) => link.connected
+                ? FilledButton.tonalIcon(
+                    onPressed: () => openPage(context, const SharePage()),
+                    icon: const Icon(Icons.check_circle),
+                    label: const Text('Connected. Open sharing'))
+                : const Text(
+                    'Tap Receive on one phone and Send on the other. Once connected, both can send.',
+                    textAlign: TextAlign.center),
+          ),
         ]),
       );
 }
 
-mixin ProgressState<T extends StatefulWidget> on State<T> {
-  String status = '';
-  double? value;
-  final _clock = Stopwatch()..start();
-  int _lastMs = 0, _lastDone = 0;
-
-  void progress(String name, int done, int total) {
-    final ms = _clock.elapsedMilliseconds;
-    if ((ms - _lastMs < 400 && done < total) || !mounted) return;
-    final speed = (done - _lastDone).clamp(0, total) / block / ((ms - _lastMs + 1) / 1000);
-    _lastMs = ms;
-    _lastDone = done;
-    setState(() {
-      value = total == 0 ? 1 : done / total;
-      status = '$name\n${sizeText(done)} of ${sizeText(total)}  (${(value! * 100).floor()}%)\n${speed.toStringAsFixed(1)} MB/s';
-    });
-  }
-
-  void say(String s) {
-    if (mounted) setState(() => status = s);
-  }
-
-  List<Widget> get progressView => [
-        if (value != null) LinearProgressIndicator(value: value, color: gold, minHeight: 8),
-        const SizedBox(height: 10),
-        Text(status, textAlign: TextAlign.center),
-      ];
-}
-
-class ReceivePage extends StatefulWidget {
-  const ReceivePage({super.key});
+class HostPage extends StatefulWidget {
+  const HostPage({super.key});
   @override
-  State<ReceivePage> createState() => _ReceiveState();
+  State<HostPage> createState() => _HostState();
 }
 
-class _ReceiveState extends State<ReceivePage> with ProgressState {
-  late final Receiver receiver =
-      Receiver(
-      approve: approve,
-      onLink: (v) {
-        if (!mounted) return;
-        setState(() {
-          connected = v;
-          value = null;
-          status = v ? 'Ready to receive files.' : 'Disconnected. Waiting for sender';
-        });
-      },
-      onProgress: progress,
-      onStatus: (s) {
-        value = null;
-        say(s);
-      });
+class _HostState extends State<HostPage> {
   List<String> addresses = [];
-  bool connected = false;
+  String problem = '';
+  bool moved = false;
 
   @override
   void initState() {
     super.initState();
-    WakelockPlus.enable();
+    link.approve = approve;
+    link.addListener(changed);
     start();
   }
 
   Future<void> start() async {
     try {
-      await receiver.start();
+      await link.host();
       final a = await localAddresses();
       if (mounted) setState(() => addresses = a);
-      say(a.isEmpty ? 'Connect to Wi-Fi or turn on your hotspot, then reopen.' : 'Waiting for sender');
     } catch (e) {
-      say('Could not start receiving: $e');
+      if (mounted) setState(() => problem = 'Could not start: $e');
+    }
+  }
+
+  void changed() {
+    if (link.connected && !moved && mounted) {
+      moved = true;
+      toShare(context);
     }
   }
 
@@ -150,10 +123,10 @@ class _ReceiveState extends State<ReceivePage> with ProgressState {
       barrierDismissible: false,
       builder: (c) => AlertDialog(
         title: const Text('Allow connection?'),
-        content: Text('The phone at $from wants to connect and send files.'),
+        content: Text('The phone at $from wants to connect. Both phones will be able to send files.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Decline')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Accept')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Allow')),
         ],
       ),
     );
@@ -162,8 +135,9 @@ class _ReceiveState extends State<ReceivePage> with ProgressState {
 
   @override
   void dispose() {
-    receiver.stop();
-    WakelockPlus.disable();
+    link.removeListener(changed);
+    link.approve = null;
+    if (!moved) link.stopHosting();
     super.dispose();
   }
 
@@ -171,61 +145,48 @@ class _ReceiveState extends State<ReceivePage> with ProgressState {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Receive')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
-          if (connected)
-            const Text('Connected',
-                textAlign: TextAlign.center, style: TextStyle(fontSize: 32, color: gold))
-          else ...[
           const Text('Connection code', textAlign: TextAlign.center),
-          Text(receiver.code,
+          Text(link.code,
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 48, color: gold, fontWeight: FontWeight.bold)),
           const Text('IP address', textAlign: TextAlign.center),
           for (final a in addresses)
             Text(a, textAlign: TextAlign.center, style: const TextStyle(fontSize: 24)),
-          ],
           const SizedBox(height: 24),
-          ...progressView,
-          if (value != null && value! < 1)
-            TextButton(onPressed: receiver.cancel, child: const Text('Cancel transfer')),
+          Text(problem.isEmpty ? 'Waiting for the other phone' : problem,
+              textAlign: TextAlign.center),
         ]),
       );
 }
 
-class SendPage extends StatefulWidget {
-  const SendPage({super.key});
+class JoinPage extends StatefulWidget {
+  const JoinPage({super.key});
   @override
-  State<SendPage> createState() => _SendState();
+  State<JoinPage> createState() => _JoinState();
 }
 
-class _SendState extends State<SendPage> with ProgressState {
+class _JoinState extends State<JoinPage> {
   final ip = TextEditingController(), code = TextEditingController();
-  final selected = <String>{};
-  Directory dir = Directory(root);
-  List<FileSystemEntity> entries = [];
-  bool busy = false;
-  bool connecting = false;
-  final sizes = <String, int>{};
-
-  void refresh() {
-    if (mounted) setState(() {});
-  }
-
-  Future<void> connect() async {
-    setState(() => connecting = true);
-    say('Waiting for the receiver to accept');
-    final problem = await link.connect(ip.text.trim(), code.text.trim());
-    say(problem ?? 'Choose files, then tap Send.');
-    if (mounted) setState(() => connecting = false);
-  }
-  bool searching = false;
   List<String> found = [];
+  String status = '';
+  bool searching = false, connecting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    search();
+  }
+
+  @override
+  void dispose() {
+    ip.dispose();
+    code.dispose();
+    super.dispose();
+  }
 
   Future<void> search() async {
-    setState(() {
-      searching = true;
-      found = [];
-    });
-    List<String> result = [];
+    setState(() => searching = true);
+    var result = <String>[];
     try {
       result = await findReceivers();
     } catch (_) {}
@@ -234,39 +195,84 @@ class _SendState extends State<SendPage> with ProgressState {
       searching = false;
       found = result;
       if (result.length == 1) ip.text = result.first;
-    });
-    if (!busy) {
-      say(result.isEmpty
+      status = result.isEmpty
           ? 'No phone found. Open Receive on the other phone, or type its IP.'
-          : 'Enter the code shown on the receiving phone.');
-    }
+          : 'Enter the code shown on the other phone.';
+    });
   }
 
-  void selectAll() {
-    final files = [for (final e in entries) if (e is File) e.path];
+  Future<void> connect() async {
     setState(() {
-      files.every(selected.contains) ? selected.removeAll(files) : selected.addAll(files);
+      connecting = true;
+      status = 'Waiting for the other phone to allow it';
+    });
+    final problem = await link.join(ip.text.trim(), code.text.trim());
+    if (!mounted) return;
+    if (problem == null) return toShare(context);
+    setState(() {
+      connecting = false;
+      status = problem;
     });
   }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Connect')),
+        body: ListView(padding: const EdgeInsets.all(20), children: [
+          TextButton.icon(
+              onPressed: searching ? null : search,
+              icon: const Icon(Icons.wifi_find),
+              label: Text(searching ? 'Searching' : 'Find phones')),
+          for (final a in found)
+            ListTile(
+                leading: const Icon(Icons.phone_android, color: gold),
+                title: Text(a),
+                onTap: () => setState(() => ip.text = a)),
+          TextField(
+              controller: ip,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Other phone IP')),
+          TextField(
+              controller: code,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Code')),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: connecting ? null : connect, child: const Text('Connect')),
+          const SizedBox(height: 16),
+          Text(status, textAlign: TextAlign.center),
+        ]),
+      );
+}
+
+class SharePage extends StatefulWidget {
+  const SharePage({super.key});
+  @override
+  State<SharePage> createState() => _ShareState();
+}
+
+class _ShareState extends State<SharePage> {
+  final selected = <String>{};
+  final sizes = <String, int>{};
+  Directory dir = Directory(root);
+  List<FileSystemEntity> entries = [];
 
   @override
   void initState() {
     super.initState();
-    link.addListener(refresh);
+    WakelockPlus.enable();
     open(dir);
-    if (!link.connected) search();
   }
 
   @override
   void dispose() {
-    link.removeListener(refresh);
     WakelockPlus.disable();
-    ip.dispose();
-    code.dispose();
     super.dispose();
   }
 
   String nameOf(FileSystemEntity e) => e.path.split('/').last;
+
+  void toggle(String path, bool on) =>
+      setState(() => on ? selected.add(path) : selected.remove(path));
 
   Future<void> open(Directory d) async {
     try {
@@ -284,49 +290,50 @@ class _SendState extends State<SendPage> with ProgressState {
           entries = list;
         });
       }
-    } catch (e) {
-      say('Cannot open this folder.');
+    } catch (_) {
+      snack('Cannot open this folder.');
     }
+  }
+
+  void snack(String text) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  void selectAll() {
+    final files = [for (final e in entries) if (e is File) e.path];
+    setState(() {
+      files.every(selected.contains) ? selected.removeAll(files) : selected.addAll(files);
+    });
   }
 
   Future<void> send() async {
-    setState(() {
-      busy = true;
-      value = null;
-    });
-    WakelockPlus.enable();
-    say('Preparing');
     try {
       final items = await expand(selected);
-      if (items.isEmpty) {
-        say('There are no files in that selection.');
-      } else {
-        say(await link.send(items, progress));
-      }
+      if (items.isEmpty) return snack('There are no files in that selection.');
+      await link.send(items);
     } catch (e) {
-      say('Could not send: $e');
-    }
-    WakelockPlus.disable();
-    if (mounted) {
-      setState(() {
-        busy = false;
-        value = null;
-      });
+      snack('Could not send: $e');
     }
   }
 
+  List<Widget> meter(Meter m) => [
+        if (m.value != null) ...[
+          LinearProgressIndicator(value: m.value, color: gold, minHeight: 6),
+          Text(m.text, textAlign: TextAlign.center),
+          const SizedBox(height: 8),
+        ]
+      ];
+
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: !busy && dir.path == root,
+        canPop: dir.path == root,
         onPopInvokedWithResult: (popped, _) {
-          if (!popped && !busy) open(dir.parent);
+          if (!popped) open(dir.parent);
         },
         child: Scaffold(
-          appBar: AppBar(title: Text(dir.path == root ? 'Send' : nameOf(dir)), actions: [
+          appBar: AppBar(title: Text(dir.path == root ? 'Share files' : nameOf(dir)), actions: [
             IconButton(
-                tooltip: 'Select all',
-                onPressed: busy ? null : selectAll,
-                icon: const Icon(Icons.select_all)),
+                tooltip: 'Select all', onPressed: selectAll, icon: const Icon(Icons.select_all)),
           ]),
           body: Column(children: [
             Expanded(
@@ -340,20 +347,14 @@ class _SendState extends State<SendPage> with ProgressState {
                         title: Text(nameOf(e)),
                         trailing: Checkbox(
                             value: selected.contains(e.path),
-                            onChanged: busy
-                                ? null
-                                : (v) => setState(
-                                    () => v! ? selected.add(e.path) : selected.remove(e.path))),
-                        onTap: busy ? null : () => open(e));
+                            onChanged: (v) => toggle(e.path, v!)),
+                        onTap: () => open(e));
                   }
                   return CheckboxListTile(
-                    title: Text(nameOf(e)),
-                    subtitle: Text(sizeText(sizes[e.path] ?? 0)),
-                    value: selected.contains(e.path),
-                    onChanged: busy
-                        ? null
-                        : (v) => setState(() => v! ? selected.add(e.path) : selected.remove(e.path)),
-                  );
+                      title: Text(nameOf(e)),
+                      subtitle: Text(sizeText(sizes[e.path] ?? 0)),
+                      value: selected.contains(e.path),
+                      onChanged: (v) => toggle(e.path, v!));
                 },
               ),
             ),
@@ -361,56 +362,30 @@ class _SendState extends State<SendPage> with ProgressState {
               top: false,
               child: Padding(
                 padding: const EdgeInsets.all(14),
-                child: Column(children: [
-                  if (link.connected)
-                    Row(children: [
-                      const Icon(Icons.check_circle, color: gold),
-                      const SizedBox(width: 8),
-                      const Expanded(child: Text('Connected')),
-                      TextButton(
-                          onPressed: busy ? null : link.disconnect, child: const Text('Disconnect')),
-                    ])
-                  else ...[
-                  Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    TextButton.icon(
-                        onPressed: searching || busy ? null : search,
-                        icon: const Icon(Icons.wifi_find),
-                        label: Text(searching ? 'Searching' : 'Find phones')),
-                    for (final a in found)
-                      ChoiceChip(
-                          label: Text(a),
-                          selected: ip.text == a,
-                          onSelected: busy ? null : (_) => setState(() => ip.text = a)),
-                  ]),
-                  Row(children: [
-                    Expanded(
-                        flex: 3,
-                        child: TextField(
-                            controller: ip,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(labelText: 'Receiver IP'))),
-                    const SizedBox(width: 12),
-                    Expanded(
-                        flex: 2,
-                        child: TextField(
-                            controller: code,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'Code'))),
-                  ]),
-                  ],
-                  const SizedBox(height: 10),
-                  ...progressView,
-                  busy
-                      ? OutlinedButton(
-                          onPressed: link.cancel, child: const Text('Cancel'))
-                      : link.connected
-                          ? FilledButton(
-                              onPressed: selected.isEmpty ? null : send,
-                              child: Text('Send ${selected.length} item(s)'))
-                          : FilledButton(
-                              onPressed: connecting ? null : connect,
-                              child: const Text('Connect')),
-                ]),
+                child: ListenableBuilder(
+                  listenable: link,
+                  builder: (context, _) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(children: [
+                          Icon(link.connected ? Icons.check_circle : Icons.link_off, color: gold),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(link.note)),
+                          if (link.connected)
+                            TextButton(
+                                onPressed: link.disconnect, child: const Text('Disconnect')),
+                        ]),
+                        ...meter(link.out),
+                        ...meter(link.into),
+                        if (link.out.value != null || link.into.value != null)
+                          OutlinedButton(onPressed: link.cancel, child: const Text('Cancel')),
+                        FilledButton(
+                            onPressed: link.connected && !link.sending && selected.isNotEmpty
+                                ? send
+                                : null,
+                            child: Text('Send ${selected.length} item(s)')),
+                      ]),
+                ),
               ),
             ),
           ]),
