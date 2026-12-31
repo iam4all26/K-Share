@@ -17,9 +17,10 @@ Later: Windows, Linux, macOS (Flutter desktop) and browser clients.
 - Never ask for tokens, keys or passwords. Never claim untested work was tested
 - Use stable, compatible dependencies
 
-## 3. Current state (version 1.6.0+7, delivered as k-share-phase7.zip; UI not yet built or tested)
+## 3. Current state (version 1.7.0+8, delivered as k-share-phase8.zip; UI and QR not yet built or tested)
 Files: lib/main.dart (Home, HostPage, JoinPage, SharePage), lib/transfer.dart (Link class, protocol, discovery), pubspec.yaml, app_permissions.txt.
-Dependencies: permission_handler, wakelock_plus.
+Dependencies: permission_handler, wakelock_plus, qr_flutter, mobile_scanner. lib/scan.dart: QR scanner.
+QR content: {"app":"kshare","ip":[...],"code":"123456"}; manual code and IP still work.
 
 Built features:
 - Receive shows a 6 digit code and IP; the other phone finds it or types the IP; receiver approves
@@ -41,7 +42,7 @@ Speed: 1.0 to 1.3 MB/s with a 100 MB file. Xender on the same phones was about t
 
 ## 5. UI design
 Done in 1.6.0+7: gradient theme and restyled Home, Receive, Connect and Share (file icons, ring progress).
-Not done: splash, QR, category tiles, bottom navigation, Transfer, History, Settings, Hotspot and Connection Methods screens. Add each only when it works; no placeholder data.
+Not done: splash, category tiles, bottom navigation, Transfer, History, Settings, Hotspot and Connection Methods screens. Add each only when it works; no placeholder data.
 Brand: purple #7351FF, gold #F6C101, white, dark #0B0B14. Premium, rounded, purple led; dark theme first, light theme later; not the default Flutter look. The owner has a 10 screen mock-up image and logo art: ask for them, or find them in docs/ if added.
 
 Screens in the mock-up:
@@ -59,12 +60,12 @@ Screens in the mock-up:
 The design must keep working behaviour: after connecting, both phones send and receive, and connection inputs stay hidden.
 
 ## 6. Remaining work, in order
-1. Build and check 1.6.0+7, then finish the remaining mock-up screens
+1. Build and check 1.7.0+8, then finish the remaining mock-up screens
 2. Device names (currently only IPs), time left, history (SQLite)
 3. Category pickers, including installed apps as APKs
 4. Speed tests on newer phones; if behind Xender, try parallel TCP streams and a WifiLock
 5. Foreground service for background transfers (needs native Android code the workflow does not yet provide)
-6. QR pairing (optional, never compulsory), pairing password, pause and resume
+6. Pairing password, pause and resume
 7. Encryption (TLS) and SHA-256; measure speed cost
 8. Settings, hotspot help, light theme, multiple receivers
 9. Desktop and browser clients (browser cannot run a local server; browser receiving may need WebRTC)

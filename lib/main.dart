@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+import 'scan.dart';
 import 'transfer.dart';
 
 const purple = Color(0xFF7351FF);
@@ -212,6 +214,8 @@ class _HostState extends State<HostPage> {
             color: Colors.white,
             pad: 20,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (addresses.isNotEmpty)
+                Center(child: QrImageView(data: qrData(addresses, link.code), size: 210)),
               const Text('Connection Code',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: dark, fontWeight: FontWeight.w600)),
@@ -233,7 +237,7 @@ class _HostState extends State<HostPage> {
             ]),
           ),
           panel(
-              child: Text(problem.isEmpty ? 'Enter this code on the other phone' : problem,
+              child: Text(problem.isEmpty ? 'Scan the QR code or enter this code on the other phone' : problem,
                   textAlign: TextAlign.center)),
           OutlinedButton(
               onPressed: () => Navigator.maybePop(context), child: const Text('Cancel')),
@@ -297,10 +301,28 @@ class _JoinState extends State<JoinPage> {
     });
   }
 
+  Future<void> scan() async {
+    final result = await Navigator.push<(List<String>, String)>(
+        context, MaterialPageRoute(builder: (_) => const ScanPage()));
+    if (result == null || !mounted) return;
+    final (addresses, scanned) = result;
+    code.text = scanned;
+    for (final a in addresses) {
+      ip.text = a;
+      await connect();
+      if (!mounted || link.connected || !status.startsWith('Could not connect')) return;
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Shell(
         title: 'Connect',
         body: ListView(padding: const EdgeInsets.all(20), children: [
+          FilledButton.icon(
+              onPressed: connecting ? null : scan,
+              icon: const Icon(Icons.qr_code_scanner),
+              label: const Text('Scan QR Code')),
+          const SizedBox(height: 16),
           Row(children: [
             const Expanded(
                 child: Text('Nearby Devices',
