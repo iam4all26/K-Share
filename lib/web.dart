@@ -180,8 +180,27 @@ class _PcState extends State<PcPage> {
         ),
       );
 
+  Future<void> back() async {
+    final yes = await warn(context, 'Disconnect the computer?',
+        'Leaving this screen stops any upload or download on the computer.', 'Leave');
+    if (yes && mounted) Navigator.pop(context);
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: webShare,
+        builder: (context, child) => PopScope(
+          // Nothing to lose until a computer has connected.
+          canPop: webShare.note == 'Waiting for the computer',
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped) back();
+          },
+          child: child!,
+        ),
+        child: page(context),
+      );
+
+  Widget page(BuildContext context) => Scaffold(
         appBar: header('Connect to PC'),
         body: ListenableBuilder(
           listenable: Listenable.merge([webShare, library]),

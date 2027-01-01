@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'category.dart';
 import 'library.dart';
@@ -186,9 +187,9 @@ class _HomeState extends State<Home> {
         Text(m.text, textAlign: TextAlign.center),
       ],
       const SizedBox(height: 24),
-      if (busy.isNotEmpty) OutlinedButton(onPressed: link.cancel, child: const Text('Cancel')),
+      if (busy.isNotEmpty) OutlinedButton(onPressed: () => confirmCancel(context), child: const Text('Cancel')),
       if (link.connected)
-        TextButton(onPressed: link.disconnect, child: const Text('Disconnect')),
+        TextButton(onPressed: () => confirmDisconnect(context), child: const Text('Disconnect')),
     ]);
   }
 
@@ -209,10 +210,28 @@ class _HomeState extends State<Home> {
         ),
       );
 
+  Future<void> back() async {
+    if (tab != 0) return setState(() => tab = 0);
+    final yes = await warn(
+        context,
+        transferring ? 'Files are still transferring' : 'Close K-Share?',
+        'Closing will disconnect and stop any transfer. To keep it running, '
+            'press your phone\'s Home button instead.',
+        'Disconnect and close');
+    if (!yes) return;
+    await link.disconnect();
+    await SystemNavigator.pop();
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: Listenable.merge([library, link]),
-        builder: (context, _) => Scaffold(
+        builder: (context, _) => PopScope(
+          canPop: tab == 0 && !link.connected,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped) back();
+          },
+          child: Scaffold(
           appBar: header(const ['K-Share', 'Transfer', 'History', 'Settings'][tab], actions: [
             if (tab == 0)
               IconButton(onPressed: load, icon: const Icon(Icons.refresh_rounded)),
@@ -236,6 +255,7 @@ class _HomeState extends State<Home> {
               ),
             ),
           ]),
+        ),
         ),
       );
 }

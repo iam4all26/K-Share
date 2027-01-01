@@ -152,3 +152,5 @@ Version 2.7.0+22 (k-share-phase22.zip, NOT built or tested)
 - Background transfer: TransferService (foreground, dataSync, wake and Wi-Fi locks) runs while connected to a phone or PC; lib/background.dart
 - Swiping the app away from recents, or backing out of the Home screen, may still end the connection
 - Next: resume, encryption, Play Store preparation
+
+Version 2.7.1+23 (k-share-phase23.zip, NOT built or tested): red warnings before Cancel, Disconnect, closing from Home while connected, and leaving Connect to PC after a computer joined. Includes 2.7.0 background transfer.

@@ -95,7 +95,7 @@ class _TransferState extends State<TransferPage> {
               if (link.out.value != null) Progressing(link.out, sending: true),
               if (link.into.value != null) Progressing(link.into, sending: false),
               if (busy)
-                FilledButton(onPressed: link.cancel, child: const Text('Cancel'))
+                FilledButton(onPressed: () => confirmCancel(context), child: const Text('Cancel'))
               else ...[
                 const SizedBox(height: 40),
                 Icon(done.isEmpty ? Icons.error : Icons.check_circle,

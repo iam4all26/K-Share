@@ -3,6 +3,7 @@ import 'library.dart';
 import 'thumb.dart';
 import 'main.dart';
 import 'transfer.dart';
+import 'ui.dart';
 import 'web.dart';
 
 Color surface(BuildContext c) =>
@@ -77,7 +78,7 @@ class SendBar extends StatelessWidget {
                       const SizedBox(width: 12),
                       Expanded(
                           child: Text(m.text, maxLines: 2, overflow: TextOverflow.ellipsis)),
-                      IconButton(onPressed: link.cancel, icon: const Icon(Icons.close)),
+                      IconButton(onPressed: () => confirmCancel(context), icon: const Icon(Icons.close)),
                     ]),
                   if (library.selected.isNotEmpty)
                     Row(children: [

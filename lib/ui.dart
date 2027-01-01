@@ -85,3 +85,46 @@ Widget floating(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, chi
           ),
         ),
     ]);
+
+bool get transferring => link.out.value != null || link.into.value != null;
+
+/// Red warning. True only if the person chooses the destructive action.
+Future<bool> warn(BuildContext context, String title, String message, String action) async {
+  const red = Color(0xFFD92D20);
+  final yes = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (c) => AlertDialog(
+      icon: const Icon(Icons.warning_rounded, color: red, size: 52),
+      title: Text(title, textAlign: TextAlign.center),
+      content: Text(message, textAlign: TextAlign.center),
+      actionsAlignment: MainAxisAlignment.spaceBetween,
+      actions: [
+        FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('Stay')),
+        TextButton(
+            style: TextButton.styleFrom(foregroundColor: red),
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(action)),
+      ],
+    ),
+  );
+  return yes ?? false;
+}
+
+Future<void> confirmCancel(BuildContext context) async {
+  final yes = await warn(context, 'Cancel this transfer?',
+      'Files that are not finished will be lost and must be sent again.', 'Cancel transfer');
+  // It may have finished while the warning was open.
+  if (yes && transferring) await link.cancel();
+}
+
+Future<void> confirmDisconnect(BuildContext context) async {
+  final yes = await warn(
+      context,
+      'Disconnect?',
+      transferring
+          ? 'A transfer is still running. Disconnecting will stop it.'
+          : 'You will need to connect again before sharing.',
+      'Disconnect');
+  if (yes) await link.disconnect();
+}
