@@ -118,3 +118,9 @@ Owner's standard: must not look like stock Flutter; use own judgement on design
 Version 2.3.1+15 (k-share-phase15.zip, NOT built or tested)
 - Owner tested 2.3.0 and likes the design; keep this look
 - Fixed white list titles in light mode; storage card shows cached figures at once and scans after
+
+Version 2.4.0+16 (k-share-phase16.zip, NOT built or tested)
+- Video list: square thumbnail left, details right
+- lib/viewer.dart: swipeable photo viewer with zoom; video and audio player (video_player) with seek, previous, next
+- Tap opens media; circle or long press selects
+- Not done: background audio, fullscreen landscape video, document viewer

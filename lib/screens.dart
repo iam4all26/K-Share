@@ -4,6 +4,7 @@ import 'library.dart';
 import 'main.dart';
 import 'transfer.dart';
 import 'ui.dart';
+import 'viewer.dart';
 import 'widgets.dart';
 
 String clock(int s) => [s ~/ 3600, s ~/ 60 % 60, s % 60]
@@ -155,7 +156,7 @@ class ConnectedPage extends StatelessWidget {
 void showFiles(BuildContext context, Record r) => showModalBottomSheet(
       context: context,
       showDragHandle: true,
-      builder: (_) => ListView(children: [
+      builder: (context) => ListView(children: [
         for (final p in r.paths)
           ListTile(
             leading: ClipRRect(
@@ -163,6 +164,7 @@ void showFiles(BuildContext context, Record r) => showModalBottomSheet(
                 child: SizedBox(width: 48, height: 48, child: preview(p))),
             title: Text(p.split('/').last),
             subtitle: Text(p, maxLines: 2, overflow: TextOverflow.ellipsis),
+            onTap: () => openMedia(context, p, r.paths),
           ),
       ]),
     );

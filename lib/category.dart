@@ -4,6 +4,7 @@ import 'package:kshare_apps/kshare_apps.dart';
 import 'library.dart';
 import 'main.dart';
 import 'ui.dart';
+import 'viewer.dart';
 import 'transfer.dart';
 import 'widgets.dart';
 
@@ -73,9 +74,17 @@ class _LibraryState extends State<LibraryPage> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  /// Tap opens the photo. Once something is selected, tap selects instead.
   Widget pick(String path, int size, Widget child) => GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => library.toggle(path, size),
+      onTap: () {
+        if (library.selected.isEmpty) {
+          openMedia(context, path, [for (final i in items('Photos')) i.path]);
+        } else {
+          library.toggle(path, size);
+        }
+      },
+      onLongPress: () => library.toggle(path, size),
       child: child);
 
   List<Item> items(String kind) => sorted(
@@ -84,14 +93,22 @@ class _LibraryState extends State<LibraryPage> with TickerProviderStateMixin {
           i.name.toLowerCase().contains(query.toLowerCase())),
       sort);
 
-  Widget row(Item i) => ListTile(
+  void tapRow(Item i, String kind) {
+    if (!openMedia(context, i.path, [for (final x in items(kind)) x.path])) {
+      library.toggle(i.path, i.size);
+    }
+  }
+
+  Widget row(Item i, String kind) => ListTile(
         leading: ClipRRect(
             borderRadius: BorderRadius.circular(10),
             child: SizedBox(width: 52, height: 52, child: preview(i.path))),
         title: Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text('${sizeText(i.size)}, ${dayName(i.date)}'),
-        trailing: tick(library.selected.containsKey(i.path)),
-        onTap: () => library.toggle(i.path, i.size),
+        trailing: IconButton(
+            onPressed: () => library.toggle(i.path, i.size),
+            icon: tick(library.selected.containsKey(i.path))),
+        onTap: () => tapRow(i, kind),
       );
 
   Widget photos(List<Item> list) {
@@ -134,7 +151,15 @@ class _LibraryState extends State<LibraryPage> with TickerProviderStateMixin {
                       borderRadius: BorderRadius.circular(10),
                       child: Stack(fit: StackFit.expand, children: [
                         preview(i.path),
-                        if (on) Positioned(top: 4, right: 4, child: tick(true)),
+                        Positioned(
+                            top: 0,
+                            right: 0,
+                            child: GestureDetector(
+                                onTap: () => library.toggle(i.path, i.size),
+                                child: Padding(
+                                    padding: const EdgeInsets.all(4),
+                                    child: Icon(on ? Icons.check_circle : Icons.circle_outlined,
+                                        size: 20, color: on ? purple : Colors.white)))),
                       ]),
                     ),
                   ));
@@ -146,57 +171,55 @@ class _LibraryState extends State<LibraryPage> with TickerProviderStateMixin {
   }
 
   Widget videos(List<Item> list) => ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 90),
         itemCount: list.length,
         itemBuilder: (_, n) {
           final i = list[n];
-          return pick(
-              i.path,
-              i.size,
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
+          return InkWell(
+            onTap: () => tapRow(i, 'Videos'),
+            onLongPress: () => library.toggle(i.path, i.size),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
                   child: SizedBox(
-                    height: 170,
-                    child: Stack(fit: StackFit.expand, children: [
-                      preview(i.path),
-                      const Icon(Icons.play_circle_fill, size: 56, color: Colors.white70),
-                      Positioned(
-                          right: 10,
-                          bottom: 44,
-                          child: FutureBuilder<int?>(
-                              future: library.durations
-                                  .putIfAbsent(i.path, () => videoDuration(i.path)),
-                              builder: (_, s) => s.data == null
-                                  ? const SizedBox.shrink()
-                                  : Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 3),
-                                      decoration: BoxDecoration(
-                                          color: Colors.black87,
-                                          borderRadius: BorderRadius.circular(8)),
-                                      child: Text(
-                                          '${s.data! ~/ 60000}:${(s.data! ~/ 1000 % 60).toString().padLeft(2, '0')}',
-                                          style: const TextStyle(color: Colors.white))))),
-                      Positioned(
-                          top: 10, right: 10, child: tick(library.selected.containsKey(i.path))),
-                      Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: ColoredBox(
-                              color: Colors.black54,
-                              child: Padding(
-                                  padding: const EdgeInsets.all(8),
-                                  child: Text('${i.name}  ${sizeText(i.size)}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(color: Colors.white))))),
-                    ]),
-                  ),
+                      width: 88,
+                      height: 88,
+                      child: Stack(fit: StackFit.expand, children: [
+                        preview(i.path),
+                        const Icon(Icons.play_circle_fill, size: 30, color: Colors.white70),
+                      ])),
                 ),
-              ));
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(i.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 4),
+                    FutureBuilder<int?>(
+                        future: library.durations
+                            .putIfAbsent(i.path, () => videoDuration(i.path)),
+                        builder: (_, s) {
+                          final ms = s.data;
+                          final length = ms == null
+                              ? ''
+                              : '${ms ~/ 60000}:${(ms ~/ 1000 % 60).toString().padLeft(2, '0')}, ';
+                          return Text('$length${sizeText(i.size)}',
+                              style: const TextStyle(fontSize: 11.5, color: Colors.grey));
+                        }),
+                    Text('${dayName(i.date)}, ${i.path.split('.').last.toUpperCase()}',
+                        style: const TextStyle(fontSize: 11.5, color: Colors.grey)),
+                  ]),
+                ),
+                IconButton(
+                    onPressed: () => library.toggle(i.path, i.size),
+                    icon: tick(library.selected.containsKey(i.path))),
+              ]),
+            ),
+          );
         },
       );
 
@@ -262,11 +285,11 @@ class _LibraryState extends State<LibraryPage> with TickerProviderStateMixin {
     return build(list);
   }
 
-  Widget rows(List<Item> list) =>
+  Widget rows(List<Item> list, String kind) =>
       ListView.builder(
           padding: const EdgeInsets.only(bottom: 90),
           itemCount: list.length,
-          itemBuilder: (_, n) => row(list[n]));
+          itemBuilder: (_, n) => row(list[n], kind));
 
   Widget page(int i) => switch (i) {
         0 => apps(),
@@ -274,8 +297,8 @@ class _LibraryState extends State<LibraryPage> with TickerProviderStateMixin {
         2 => listOf('Photos', (l) => folders('Photos', l)),
         3 => listOf('Videos', videos),
         4 => listOf('Videos', (l) => folders('Videos', l)),
-        5 => listOf('Music', rows),
-        6 => listOf('Documents', rows),
+        5 => listOf('Music', (l) => rows(l, 'Music')),
+        6 => listOf('Documents', (l) => rows(l, 'Documents')),
         _ => const FilesView(),
       };
 
@@ -420,7 +443,13 @@ class _FilesState extends State<FilesView> with AutomaticKeepAliveClientMixin {
               trailing: IconButton(
                   onPressed: () => library.toggle(e.path, size),
                   icon: tick(library.selected.containsKey(e.path))),
-              onTap: e is Directory ? () => open(e.path) : () => library.toggle(e.path, size),
+              onTap: e is Directory
+                  ? () => open(e.path)
+                  : () {
+                      if (!openMedia(context, e.path, [for (final x in list) x.$1.path])) {
+                        library.toggle(e.path, size);
+                      }
+                    },
             ),
         ]),
       ),
