@@ -512,3 +512,25 @@ class Link extends ChangeNotifier {
     notifyListeners();
   }
 }
+
+/// Saves one uploaded stream into the K-Share folders and returns the path.
+Future<String> saveStream(String raw, Stream<List<int>> data, int length) async {
+  final parts = _safeParts(raw);
+  final name = parts.isEmpty ? 'file' : parts.last;
+  final dir = _folderFor(const [], name);
+  await Directory(dir).create(recursive: true);
+  final part = File('$dir/.$name.${DateTime.now().microsecondsSinceEpoch}.part');
+  final sink = part.openWrite();
+  try {
+    await sink.addStream(data);
+    await sink.close();
+    if (length >= 0 && await part.length() != length) {
+      throw const FileSystemException('Upload was cut short');
+    }
+    return (await part.rename(_freeFile(dir, name).path)).path;
+  } catch (_) {
+    await sink.close().catchError((_) {});
+    if (await part.exists()) await part.delete();
+    rethrow;
+  }
+}

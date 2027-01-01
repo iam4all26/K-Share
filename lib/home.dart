@@ -7,6 +7,7 @@ import 'screens.dart';
 import 'settings.dart';
 import 'transfer.dart';
 import 'ui.dart';
+import 'web.dart';
 import 'widgets.dart';
 
 void go(BuildContext context, Widget page) =>
@@ -136,6 +137,15 @@ class _HomeState extends State<Home> {
             onSubmitted: (v) => go(context, LibraryPage(tab: 1, query: v)),
             decoration: const InputDecoration(
                 hintText: 'Search files', prefixIcon: Icon(Icons.search), isDense: true)),
+        const SizedBox(height: 16),
+        card(
+          onTap: () => openPage(context, const PcPage()),
+          child: const ListTile(
+              leading: Icon(Icons.computer_rounded, color: purple, size: 32),
+              title: Text('Connect to PC'),
+              subtitle: Text('Share through the computer browser'),
+              trailing: Icon(Icons.chevron_right)),
+        ),
         const SizedBox(height: 16),
         GridView.count(
             crossAxisCount: 3,

@@ -130,3 +130,9 @@ Version 2.5.0+17 (k-share-phase17.zip, NOT built or tested). Owner confirmed 2.4
 - Documents and History open in phone apps; APKs open the installer (FileProvider in plugins/kshare_apps)
 - No Allow prompt (owner's choice; the 6 digit code is the only gate) and no Connected screen: vibrate, then Library
 - REQUEST_INSTALL_PACKAGES needs Google Play justification before release
+
+Version 2.6.0+18 (k-share-phase18.zip, NOT built or tested). Owner confirmed 2.5.0 works.
+- Connect to PC: lib/web.dart (HTTP server on 45871, runs only while that screen is open) and lib/web_page.dart (browser page)
+- Routes, all but / need ?code=: /list, /get?i=, POST /up?name= (raw body), /done; 5 wrong codes stops it
+- Plain HTTP, no encryption. Downloads are flat (no folder structure); no resume
+- Next: test on a PC, then a native desktop app if wanted

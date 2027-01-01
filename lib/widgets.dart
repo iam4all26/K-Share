@@ -4,6 +4,7 @@ import 'package:kshare_apps/kshare_apps.dart';
 import 'library.dart';
 import 'main.dart';
 import 'transfer.dart';
+import 'web.dart';
 
 Color surface(BuildContext c) =>
     Theme.of(c).brightness == Brightness.dark ? const Color(0xFF17122E) : Colors.white;
@@ -99,11 +100,17 @@ class SendBar extends StatelessWidget {
                             backgroundColor: gold, foregroundColor: dark),
                         onPressed: link.sending
                             ? null
-                            : () => link.connected
+                            : () => webShare.running && !link.connected
+                                ? Navigator.pop(context)
+                                : link.connected
                                 ? library.send()
                                 : openPage(context, const JoinPage()),
                         icon: const Icon(Icons.send_rounded),
-                        label: Text(link.connected ? 'Send' : 'Connect'),
+                        label: Text(link.connected
+                            ? 'Send'
+                            : webShare.running
+                                ? 'Done'
+                                : 'Connect'),
                       ),
                     ]),
                 ]),
