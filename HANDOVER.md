@@ -147,3 +147,8 @@ Version 2.6.2+20 (k-share-phase20.zip, NOT built or tested). Owner saw lag on a 
 - Sorted lists and date groups are cached; one update for Select all; fewer rebuilds during the first scan
 
 Version 2.6.3+21 (k-share-phase21.zip): fixed the 2.6.2 build error (Thumb renamed to FileThumb, clashed with Flutter). Not yet built.
+
+Version 2.7.0+22 (k-share-phase22.zip, NOT built or tested)
+- Background transfer: TransferService (foreground, dataSync, wake and Wi-Fi locks) runs while connected to a phone or PC; lib/background.dart
+- Swiping the app away from recents, or backing out of the Home screen, may still end the connection
+- Next: resume, encryption, Play Store preparation

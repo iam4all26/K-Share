@@ -27,10 +27,12 @@ public class KshareAppsPlugin implements FlutterPlugin {
     private final ExecutorService pool = Executors.newFixedThreadPool(3);
     private final Handler main = new Handler(Looper.getMainLooper());
     private MethodChannel channel;
+    private Context app;
 
     @Override
     public void onAttachedToEngine(FlutterPluginBinding binding) {
         Context context = binding.getApplicationContext();
+        app = context;
         channel = new MethodChannel(binding.getBinaryMessenger(), "kshare_apps");
         channel.setMethodCallHandler((call, result) -> pool.execute(() -> {
             try {
@@ -45,6 +47,12 @@ public class KshareAppsPlugin implements FlutterPlugin {
                     value = null;
                 } else if (call.method.equals("vibrate")) {
                     ((android.os.Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE)).vibrate(250);
+                    value = null;
+                } else if (call.method.equals("status")) {
+                    TransferService.show(context, call.argument("text"), call.<Integer>argument("percent"));
+                    value = null;
+                } else if (call.method.equals("hideStatus")) {
+                    TransferService.hide(context);
                     value = null;
                 } else if (call.method.equals("settings")) {
                     context.startActivity(new Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)
@@ -62,6 +70,7 @@ public class KshareAppsPlugin implements FlutterPlugin {
     @Override
     public void onDetachedFromEngine(FlutterPluginBinding binding) {
         channel.setMethodCallHandler(null);
+        TransferService.hide(app);
     }
 
     private List<Map<String, Object>> apps(Context context) {

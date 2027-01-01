@@ -3,6 +3,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'connect.dart';
 import 'home.dart';
+import 'background.dart';
 import 'category.dart';
 import 'screens.dart';
 import 'transfer.dart';
@@ -65,6 +66,7 @@ ThemeData appTheme(Brightness b) {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  watchBackground();
   final saved = (await SharedPreferences.getInstance()).getInt('theme');
   if (saved != null) themeMode.value = ThemeMode.values[saved];
   runApp(ValueListenableBuilder(

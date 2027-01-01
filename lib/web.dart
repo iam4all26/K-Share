@@ -39,6 +39,7 @@ class WebShare extends ChangeNotifier {
     _server = null;
     _finish();
     await s?.close(force: true);
+    notifyListeners();
   }
 
   Future<void> _collect() async {
