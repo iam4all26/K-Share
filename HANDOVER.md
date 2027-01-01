@@ -134,5 +134,9 @@ Version 2.5.0+17 (k-share-phase17.zip, NOT built or tested). Owner confirmed 2.4
 Version 2.6.0+18 (k-share-phase18.zip, NOT built or tested). Owner confirmed 2.5.0 works.
 - Connect to PC: lib/web.dart (HTTP server on 45871, runs only while that screen is open) and lib/web_page.dart (browser page)
 - Routes, all but / need ?code=: /list, /get?i=, POST /up?name= (raw body), /done; 5 wrong codes stops it
-- Plain HTTP, no encryption. Downloads are flat (no folder structure); no resume
+- Plain HTTP, no encryption. No resume
 - Next: test on a PC, then a native desktop app if wanted
+
+Version 2.6.1+19 (k-share-phase19.zip, NOT built or tested). Owner confirmed PC sharing works.
+- Selected folders download on the PC as one zip (lib/zip.dart, stored, streamed; falls back to single files above 4 GB or 65535 files)
+- Hidden files and empty folders are not included

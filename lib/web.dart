@@ -10,6 +10,7 @@ import 'transfer.dart';
 import 'ui.dart';
 import 'web_page.dart';
 import 'widgets.dart';
+import 'zip.dart';
 
 const webPort = 45871;
 
@@ -18,7 +19,8 @@ class WebShare extends ChangeNotifier {
   HttpServer? _server;
   String code = '', note = 'Waiting for the computer';
   int _wrong = 0;
-  List<(String, String)> _shared = []; // path, name
+  // Each download: name and its files (path, name inside, size). A folder becomes a zip.
+  List<(String, List<(String, String, int)>, bool)> _shared = [];
   final _batch = <String>[];
   bool get running => _server != null;
 
@@ -37,6 +39,31 @@ class WebShare extends ChangeNotifier {
     _server = null;
     _finish();
     await s?.close(force: true);
+  }
+
+  Future<void> _collect() async {
+    final list = <(String, List<(String, String, int)>, bool)>[];
+    void single(String p, String name) =>
+        list.add((name, [(p, name, File(p).lengthSync())], false));
+    for (final p in library.selected.keys.toList()) {
+      if (!await FileSystemEntity.isDirectory(p)) {
+        single(p, library.appNames[p] ?? p.split('/').last);
+        continue;
+      }
+      final entries = [
+        for (final e in (await expand([p])).entries) (e.key, e.value, File(e.key).lengthSync())
+      ];
+      if (entries.isEmpty) continue;
+      if (entries.length < 65535 && zipLength(entries) < 0xFFFFFFFF) {
+        list.add(('${p.split('/').last}.zip', entries, true));
+      } else {
+        // Too big for a simple zip: offer the files one by one.
+        for (final e in entries) {
+          single(e.$1, e.$2.split('/').last);
+        }
+      }
+    }
+    _shared = list;
   }
 
   void _say(String text) {
@@ -68,14 +95,11 @@ class WebShare extends ChangeNotifier {
       }
       return;
     } else if (path == '/list') {
-      final items = await expand(library.selected.keys);
-      _shared = [
-        for (final e in items.entries)
-          (e.key, library.appNames[e.key] ?? e.value.split('/').last)
-      ];
+      await _collect();
       res.headers.contentType = ContentType.json;
       res.write(jsonEncode([
-        for (final (p, name) in _shared) {'name': name, 'size': File(p).lengthSync()}
+        for (final (name, entries, zip) in _shared)
+          {'name': name, 'size': zip ? zipLength(entries) : entries.first.$3}
       ]));
       _say('Computer connected');
     } else if (path == '/get') {
@@ -83,17 +107,16 @@ class WebShare extends ChangeNotifier {
       if (i < 0 || i >= _shared.length) {
         res.statusCode = HttpStatus.notFound;
       } else {
-        final (p, name) = _shared[i];
-        final file = File(p);
-        final size = await file.length();
+        final (name, entries, zip) = _shared[i];
+        final size = zip ? zipLength(entries) : entries.first.$3;
         res.headers
           ..contentType = ContentType.binary
           ..contentLength = size
           ..set('content-disposition',
               "attachment; filename*=UTF-8''${Uri.encodeComponent(name)}");
         _say('Sending $name');
-        await res.addStream(file.openRead());
-        link.onDone?.call(true, [p], size);
+        await res.addStream(zip ? zipStream(entries) : File(entries.first.$1).openRead());
+        link.onDone?.call(true, [for (final e in entries) e.$1], size);
         _say('Sent $name');
       }
     } else if (path == '/up' && r.method == 'POST') {
