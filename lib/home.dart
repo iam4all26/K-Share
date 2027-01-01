@@ -84,7 +84,7 @@ class _HomeState extends State<Home> {
     ));
     if (counting) parts.removeWhere((p) => p.$2 == 0);
     return card(
-      onTap: () => go(context, const LibraryPage(tab: 7)),
+      onTap: () => go(context, const LibraryPage(tab: 14)),
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -151,7 +151,7 @@ class _HomeState extends State<Home> {
                 ('Videos', Icons.smart_display_rounded, 3),
                 ('Music', Icons.music_note_rounded, 5),
                 ('Documents', Icons.description_rounded, 6),
-                ('Files', Icons.folder_rounded, 7),
+                ('Files', Icons.folder_rounded, 14),
               ])
                 card(
                   onTap: () => go(context, LibraryPage(tab: page)),

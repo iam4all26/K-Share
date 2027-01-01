@@ -40,7 +40,13 @@ public class KshareAppsPlugin implements FlutterPlugin {
                     android.os.StatFs s = new android.os.StatFs(android.os.Environment.getExternalStorageDirectory().getPath());
                     value = java.util.Arrays.asList(s.getTotalBytes(), s.getAvailableBytes());
                 }
-                else if (call.method.equals("settings")) {
+                else if (call.method.equals("open")) {
+                    open(context, (String) call.arguments);
+                    value = null;
+                } else if (call.method.equals("vibrate")) {
+                    ((android.os.Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE)).vibrate(250);
+                    value = null;
+                } else if (call.method.equals("settings")) {
                     context.startActivity(new Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     value = null;
@@ -79,6 +85,18 @@ public class KshareAppsPlugin implements FlutterPlugin {
             list.add(m);
         }
         return list;
+    }
+
+    private void open(Context context, String path) {
+        String ext = path.substring(path.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT);
+        String type = ext.equals("apk") ? "application/vnd.android.package-archive"
+                : android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+        android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                context, context.getPackageName() + ".kshare.files", new File(path));
+        Intent view = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, type == null ? "*/*" : type)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        context.startActivity(view);
     }
 
     private Long duration(String path) throws Exception {

@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:kshare_apps/kshare_apps.dart';
 import 'package:video_player/video_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'library.dart';
@@ -8,6 +9,22 @@ import 'widgets.dart';
 
 bool _isKind(String path, String kind) =>
     kinds[kind]!.split(' ').contains(path.split('.').last.toLowerCase());
+
+/// Media opens inside the app; other files open in a phone app (APKs install).
+Future<void> openAny(BuildContext context, String path, [List<String>? siblings]) async {
+  final messenger = ScaffoldMessenger.of(context);
+  if (!File(path).existsSync()) {
+    messenger.showSnackBar(const SnackBar(content: Text('This file is no longer there.')));
+    return;
+  }
+  if (openMedia(context, path, siblings)) return;
+  try {
+    await openFile(path);
+  } catch (_) {
+    messenger.showSnackBar(
+        const SnackBar(content: Text('No app on this phone can open this file.')));
+  }
+}
 
 /// Opens a photo, video or song inside the app. False for other files.
 bool openMedia(BuildContext context, String path, [List<String>? siblings]) {

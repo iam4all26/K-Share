@@ -67,7 +67,7 @@ class Library extends ChangeNotifier {
     }
   }
   List<Record> history = [];
-  bool scanning = false, _receiving = false, _busy = false;
+  bool scanning = false, _receiving = false, _busy = false, _joined = false;
 
   Future<void> _save() async => (await SharedPreferences.getInstance())
       .setString('history', jsonEncode(history));
@@ -95,6 +95,8 @@ class Library extends ChangeNotifier {
       notifyListeners();
     };
     link.addListener(() {
+      if (link.connected && !_joined) vibrate().catchError((_) {});
+      _joined = link.connected;
       final busy = link.out.value != null || link.into.value != null;
       if (busy && !_busy && !TransferPage.open) {
         navigator.currentState?.push(MaterialPageRoute(builder: (_) => const TransferPage()));

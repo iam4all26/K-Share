@@ -130,29 +130,6 @@ class _TransferState extends State<TransferPage> {
       );
 }
 
-class ConnectedPage extends StatelessWidget {
-  const ConnectedPage({super.key});
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: header('Connected'),
-        body: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Spacer(),
-            const Icon(Icons.check_circle, size: 150, color: Colors.green),
-            const SizedBox(height: 20),
-            const Text('Connected Successfully!',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-            const Text('You can now send or receive files', textAlign: TextAlign.center),
-            const Spacer(),
-            FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Got it')),
-          ]),
-        ),
-      );
-}
-
 void showFiles(BuildContext context, Record r) => showModalBottomSheet(
       context: context,
       showDragHandle: true,
@@ -164,7 +141,7 @@ void showFiles(BuildContext context, Record r) => showModalBottomSheet(
                 child: SizedBox(width: 48, height: 48, child: preview(p))),
             title: Text(p.split('/').last),
             subtitle: Text(p, maxLines: 2, overflow: TextOverflow.ellipsis),
-            onTap: () => openMedia(context, p, r.paths),
+            onTap: () => openAny(context, p, r.paths),
           ),
       ]),
     );
@@ -205,7 +182,9 @@ class HistoryView extends StatelessWidget {
                   tooltip: 'Remove from history',
                   onPressed: () => library.remove(r),
                   icon: const Icon(Icons.close)),
-              onTap: () => showFiles(context, r),
+              onTap: () => r.paths.length == 1
+                  ? openAny(context, r.paths.first)
+                  : showFiles(context, r),
             ),
           ),
         ]);

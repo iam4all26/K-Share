@@ -12,15 +12,25 @@ Color surface(BuildContext c) =>
 Widget preview(String path) {
   final ext = path.split('.').last.toLowerCase();
   bool isKind(String k) => kinds[k]!.split(' ').contains(ext);
-  final fallback = ColoredBox(
-      color: purple.withAlpha(60),
-      child: Icon(
-          isKind('Videos')
-              ? Icons.movie
-              : isKind('Music')
-                  ? Icons.music_note
-                  : Icons.description,
-          color: purple));
+  final (icon, color) = switch (ext) {
+    'pdf' => (Icons.picture_as_pdf_rounded, const Color(0xFFE5484D)),
+    'doc' || 'docx' => (Icons.article_rounded, const Color(0xFF2B6CD9)),
+    'xls' || 'xlsx' || 'csv' => (Icons.table_chart_rounded, const Color(0xFF1E9E5A)),
+    'ppt' || 'pptx' => (Icons.slideshow_rounded, const Color(0xFFE8710A)),
+    'txt' => (Icons.notes_rounded, const Color(0xFF64748B)),
+    'epub' => (Icons.menu_book_rounded, const Color(0xFF9B51FF)),
+    'zip' || 'rar' || '7z' || 'tar' || 'gz' => (Icons.folder_zip_rounded, const Color(0xFFC99700)),
+    'apk' || 'apks' || 'xapk' => (Icons.android_rounded, const Color(0xFF37C871)),
+    _ => (
+        isKind('Videos')
+            ? Icons.movie_rounded
+            : isKind('Music')
+                ? Icons.music_note_rounded
+                : Icons.insert_drive_file_rounded,
+        purple
+      ),
+  };
+  final fallback = ColoredBox(color: color.withAlpha(35), child: Icon(icon, color: color));
   if (isKind('Photos')) {
     return Image.file(File(path),
         fit: BoxFit.cover, cacheWidth: 240, errorBuilder: (_, __, ___) => fallback);

@@ -48,21 +48,35 @@ class FolderPage extends LibraryPage {
 }
 
 class _LibraryState extends State<LibraryPage> with TickerProviderStateMixin {
-  // Pages: Apps, Photos, Albums, Videos, Folders, Music, Documents, Files
+  // Pages: Apps, Photos, Albums, Videos, Folders, Music, 8 document types, Files
+  static const docs = {
+    'All': '',
+    'PDF': 'pdf',
+    'Word': 'doc docx',
+    'Excel': 'xls xlsx csv',
+    'Slides': 'ppt pptx',
+    'Text': 'txt epub',
+    'ZIP': 'zip rar 7z',
+    'APK': 'apk',
+  };
   static const names = ['Apps', 'Photos', 'Videos', 'Music', 'Documents', 'Files'];
-  static const first = [0, 1, 3, 5, 6, 7];
-  static const groupOf = [0, 1, 1, 2, 2, 3, 4, 5];
-  late final controller = TabController(length: 8, vsync: this, initialIndex: widget.tab);
+  static const first = [0, 1, 3, 5, 6, 14];
+  static const groupOf = [0, 1, 1, 2, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4, 5];
+  late final controller = TabController(length: 15, vsync: this, initialIndex: widget.tab);
   late final top = TabController(length: 6, vsync: this, initialIndex: groupOf[widget.tab]);
+  late final docTabs = TabController(length: 8, vsync: this);
   String sort = 'Newest';
   late String query = widget.query;
 
   @override
   void initState() {
     super.initState();
-    top.index; // create both controllers now, not in dispose
+    top.index; // create the controllers now, not in dispose
+    docTabs.index;
     controller.addListener(() {
       top.animateTo(groupOf[controller.index]);
+      final doc = controller.index - 6;
+      if (doc >= 0 && doc < 8) docTabs.animateTo(doc);
       setState(() {});
     });
   }
@@ -71,6 +85,7 @@ class _LibraryState extends State<LibraryPage> with TickerProviderStateMixin {
   void dispose() {
     controller.dispose();
     top.dispose();
+    docTabs.dispose();
     super.dispose();
   }
 
@@ -93,11 +108,8 @@ class _LibraryState extends State<LibraryPage> with TickerProviderStateMixin {
           i.name.toLowerCase().contains(query.toLowerCase())),
       sort);
 
-  void tapRow(Item i, String kind) {
-    if (!openMedia(context, i.path, [for (final x in items(kind)) x.path])) {
-      library.toggle(i.path, i.size);
-    }
-  }
+  void tapRow(Item i, String kind) =>
+      openAny(context, i.path, [for (final x in items(kind)) x.path]);
 
   Widget row(Item i, String kind) => ListTile(
         leading: ClipRRect(
@@ -298,9 +310,20 @@ class _LibraryState extends State<LibraryPage> with TickerProviderStateMixin {
         3 => listOf('Videos', videos),
         4 => listOf('Videos', (l) => folders('Videos', l)),
         5 => listOf('Music', (l) => rows(l, 'Music')),
-        6 => listOf('Documents', (l) => rows(l, 'Documents')),
+        >= 6 && < 14 => documents(docs.values.elementAt(i - 6)),
         _ => const FilesView(),
       };
+
+  Widget documents(String types) {
+    final wanted = types.split(' ');
+    final list = items('Documents')
+        .where((i) => types.isEmpty || wanted.contains(i.name.split('.').last.toLowerCase()))
+        .toList();
+    if (list.isEmpty) {
+      return Center(child: Text(library.scanning ? 'Searching' : 'Nothing found'));
+    }
+    return rows(list, 'Documents');
+  }
 
   PopupMenuButton<String> sortButton() => PopupMenuButton<String>(
         icon: const Icon(Icons.sort_rounded),
@@ -360,11 +383,29 @@ class _LibraryState extends State<LibraryPage> with TickerProviderStateMixin {
                 ),
               ),
           ]),
+        if (n >= 6 && n < 14)
+          Container(
+            height: 42,
+            margin: const EdgeInsets.fromLTRB(8, 10, 8, 4),
+            child: TabBar(
+              controller: docTabs,
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              indicator:
+                  BoxDecoration(color: purple, borderRadius: BorderRadius.circular(30)),
+              indicatorSize: TabBarIndicatorSize.tab,
+              dividerColor: Colors.transparent,
+              labelColor: Colors.white,
+              unselectedLabelColor: Theme.of(context).colorScheme.onSurface,
+              onTap: (i) => controller.animateTo(6 + i),
+              tabs: [for (final name in docs.keys) Tab(text: name)],
+            ),
+          ),
         Expanded(
           child: ListenableBuilder(
             listenable: library,
             builder: (_, __) => TabBarView(
-                controller: controller, children: [for (var i = 0; i < 8; i++) page(i)]),
+                controller: controller, children: [for (var i = 0; i < 15; i++) page(i)]),
           ),
         ),
       ]),
@@ -445,11 +486,7 @@ class _FilesState extends State<FilesView> with AutomaticKeepAliveClientMixin {
                   icon: tick(library.selected.containsKey(e.path))),
               onTap: e is Directory
                   ? () => open(e.path)
-                  : () {
-                      if (!openMedia(context, e.path, [for (final x in list) x.$1.path])) {
-                        library.toggle(e.path, size);
-                      }
-                    },
+                  : () => openAny(context, e.path, [for (final x in list) x.$1.path]),
             ),
         ]),
       ),

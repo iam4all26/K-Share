@@ -3,6 +3,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'connect.dart';
 import 'home.dart';
+import 'category.dart';
 import 'screens.dart';
 import 'transfer.dart';
 
@@ -93,5 +94,5 @@ Future<void> openPage(BuildContext context, Widget page) async {
 }
 
 void toShare(BuildContext context) => Navigator.pushReplacement(
-    context, MaterialPageRoute(builder: (_) => const ConnectedPage()));
+    context, MaterialPageRoute(builder: (_) => const LibraryPage()));
 

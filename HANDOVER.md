@@ -124,3 +124,9 @@ Version 2.4.0+16 (k-share-phase16.zip, NOT built or tested)
 - lib/viewer.dart: swipeable photo viewer with zoom; video and audio player (video_player) with seek, previous, next
 - Tap opens media; circle or long press selects
 - Not done: background audio, fullscreen landscape video, document viewer
+
+Version 2.5.0+17 (k-share-phase17.zip, NOT built or tested). Owner confirmed 2.4.0 works.
+- File type icons; Documents has type tabs (All, PDF, Word, Excel, Slides, Text, ZIP, APK)
+- Documents and History open in phone apps; APKs open the installer (FileProvider in plugins/kshare_apps)
+- No Allow prompt (owner's choice; the 6 digit code is the only gate) and no Connected screen: vibrate, then Library
+- REQUEST_INSTALL_PACKAGES needs Google Play justification before release

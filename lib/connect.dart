@@ -51,22 +51,8 @@ class _HostState extends State<HostPage> {
     }
   }
 
-  Future<bool> approve(String from) async {
-    if (!mounted) return false;
-    final ok = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (c) => AlertDialog(
-        title: const Text('Allow connection?'),
-        content: Text('The phone at $from wants to connect. Both phones can then send files.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Decline')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Allow')),
-        ],
-      ),
-    );
-    return ok ?? false;
-  }
+  // No prompt: knowing the code shown on this screen is the permission.
+  Future<bool> approve(String from) async => mounted;
 
   @override
   void dispose() {
