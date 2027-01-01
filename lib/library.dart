@@ -44,6 +44,28 @@ class Library extends ChangeNotifier {
   List<Map> apps = [];
   final durations = <String, Future<int?>>{};
   List<int>? storage;
+  Map<String, int> totals = {};
+
+  /// Shows the last known storage figures at once, before any scanning.
+  Future<void> loadCache() async {
+    final text = (await SharedPreferences.getInstance()).getString('storage');
+    if (text == null || totals.isNotEmpty) return;
+    final saved = jsonDecode(text) as Map<String, dynamic>;
+    storage ??= (saved['space'] as List).cast<int>();
+    totals = (saved['totals'] as Map).cast<String, int>();
+    notifyListeners();
+  }
+
+  Future<void> _saveCache() async {
+    for (final k in kinds.keys) {
+      totals[k] = files[k]!.fold<int>(0, (a, i) => a + i.size);
+    }
+    totals['Apps'] = apps.fold<int>(0, (a, m) => a + (m['size'] as int));
+    if (storage != null) {
+      await (await SharedPreferences.getInstance())
+          .setString('storage', jsonEncode({'space': storage, 'totals': totals}));
+    }
+  }
   List<Record> history = [];
   bool scanning = false, _receiving = false, _busy = false;
 
@@ -65,6 +87,7 @@ class Library extends ChangeNotifier {
 
   Library() {
     loadHistory();
+    loadCache();
     link.onDone = (sent, paths, size) {
       if (paths.isEmpty) return;
       history.insert(0, Record(sent, List.of(paths), size, DateTime.now()));
@@ -100,9 +123,30 @@ class Library extends ChangeNotifier {
     if (scanning) return;
     scanning = true;
     notifyListeners();
+    // Fast things first: storage size, then apps, then the file scan.
+    try {
+      storage = await storageSpace();
+      notifyListeners();
+      apps = await installedApps();
+      apps.sort((a, b) =>
+          (a['name'] as String).toLowerCase().compareTo((b['name'] as String).toLowerCase()));
+      for (final a in apps) {
+        appNames[a['path'] as String] = '${a['name']}.apk';
+      }
+      notifyListeners();
+    } catch (_) {
+      // Apps or storage are unavailable on this phone.
+    }
     final found = <String, List<Item>>{for (final k in kinds.keys) k: <Item>[]};
     final queue = [Directory(root)];
+    var folders = 0;
+    final first = files.values.every((l) => l.isEmpty);
     while (queue.isNotEmpty) {
+      // On the first scan, show files as they are found.
+      if (first && ++folders % 40 == 0) {
+        files.addAll({for (final e in found.entries) e.key: List.of(e.value)});
+        notifyListeners();
+      }
       try {
         await for (final e in queue.removeLast().list(followLinks: false)) {
           final name = e.path.split('/').last;
@@ -122,17 +166,7 @@ class Library extends ChangeNotifier {
       }
     }
     files.addAll(found);
-    try {
-      storage = await storageSpace();
-      apps = await installedApps();
-      apps.sort((a, b) =>
-          (a['name'] as String).toLowerCase().compareTo((b['name'] as String).toLowerCase()));
-      for (final a in apps) {
-        appNames[a['path'] as String] = '${a['name']}.apk';
-      }
-    } catch (_) {
-      // Apps or storage are unavailable on this phone.
-    }
+    await _saveCache();
     scanning = false;
     notifyListeners();
   }

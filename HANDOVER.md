@@ -114,3 +114,7 @@ Version 2.3.0+14 (k-share-phase14.zip, NOT built or tested), from owner feedback
 - One swipeable Library screen (Apps 5 per row, Photos, Albums, Videos, Folders, Music, Documents, Files); swipeable Send, Receive, History
 - Home: no logo; storage card with colour breakdown by type, or an Allow access card
 Owner's standard: must not look like stock Flutter; use own judgement on design
+
+Version 2.3.1+15 (k-share-phase15.zip, NOT built or tested)
+- Owner tested 2.3.0 and likes the design; keep this look
+- Fixed white list titles in light mode; storage card shows cached figures at once and scans after

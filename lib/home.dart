@@ -67,17 +67,22 @@ class _HomeState extends State<Home> {
     final s = library.storage;
     if (s == null) return card(child: const ListTile(title: Text('Reading storage')));
     final used = s[0] - s[1];
-    int sum(String k) => library.files[k]!.fold<int>(0, (a, i) => a + i.size);
+    int sum(String k) => library.totals[k] ?? 0;
+    final counting = library.totals.isEmpty;
     final parts = <(String, int, Color)>[
       ('Videos', sum('Videos'), purple),
       ('Photos', sum('Photos'), gold),
       ('Music', sum('Music'), const Color(0xFFFF5C8A)),
       ('Documents', sum('Documents'), const Color(0xFF22B8CF)),
-      ('Apps', library.apps.fold<int>(0, (a, m) => a + (m['size'] as int)),
-          const Color(0xFF37C871)),
+      ('Apps', sum('Apps'), const Color(0xFF37C871)),
     ];
     final other = used - parts.fold<int>(0, (a, p) => a + p.$2);
-    parts.add(('Other', other < 0 ? 0 : other, const Color(0xFF8E8AA8)));
+    parts.add((
+      counting ? 'Used' : 'Other',
+      other < 0 ? 0 : other,
+      const Color(0xFF8E8AA8)
+    ));
+    if (counting) parts.removeWhere((p) => p.$2 == 0);
     return card(
       onTap: () => go(context, const LibraryPage(tab: 7)),
       child: Padding(
@@ -105,6 +110,11 @@ class _HomeState extends State<Home> {
             ),
           ),
           const SizedBox(height: 14),
+          if (library.scanning)
+            const Padding(
+                padding: EdgeInsets.only(bottom: 10),
+                child: Text('Analysing your files',
+                    style: TextStyle(fontSize: 11, color: Colors.grey))),
           Wrap(spacing: 16, runSpacing: 8, children: [
             for (final p in parts)
               Row(mainAxisSize: MainAxisSize.min, children: [

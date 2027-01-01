@@ -263,7 +263,10 @@ class _LibraryState extends State<LibraryPage> with TickerProviderStateMixin {
   }
 
   Widget rows(List<Item> list) =>
-      ListView.builder(itemCount: list.length, itemBuilder: (_, n) => row(list[n]));
+      ListView.builder(
+          padding: const EdgeInsets.only(bottom: 90),
+          itemCount: list.length,
+          itemBuilder: (_, n) => row(list[n]));
 
   Widget page(int i) => switch (i) {
         0 => apps(),

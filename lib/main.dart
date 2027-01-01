@@ -42,9 +42,13 @@ ThemeData appTheme(Brightness b) {
         scrolledUnderElevation: 0,
         titleTextStyle: TextStyle(
             fontFamily: 'Poppins', fontSize: 20, fontWeight: FontWeight.w700, color: Colors.white)),
-    listTileTheme: const ListTileThemeData(
-        titleTextStyle: TextStyle(fontFamily: 'Poppins', fontSize: 13.5, fontWeight: FontWeight.w500),
-        subtitleTextStyle: TextStyle(fontFamily: 'Poppins', fontSize: 11.5, color: Colors.grey)),
+    listTileTheme: ListTileThemeData(
+        titleTextStyle: TextStyle(
+            fontFamily: 'Poppins',
+            fontSize: 13.5,
+            fontWeight: FontWeight.w500,
+            color: scheme.onSurface),
+        subtitleTextStyle: const TextStyle(fontFamily: 'Poppins', fontSize: 11.5, color: Colors.grey)),
     filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
             minimumSize: const Size(64, 50),
