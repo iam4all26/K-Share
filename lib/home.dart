@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'category.dart';
@@ -7,6 +6,7 @@ import 'main.dart';
 import 'screens.dart';
 import 'settings.dart';
 import 'transfer.dart';
+import 'ui.dart';
 import 'widgets.dart';
 
 void go(BuildContext context, Widget page) =>
@@ -20,6 +20,7 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   int tab = 0;
+  bool? allowed;
 
   @override
   void initState() {
@@ -30,95 +31,128 @@ class _HomeState extends State<Home> {
   Future<void> load() async {
     final ok = await Permission.manageExternalStorage.request().isGranted ||
         await Permission.storage.request().isGranted;
+    if (!mounted) return;
+    setState(() => allowed = ok);
     if (ok) await library.load();
   }
 
-  Widget card({required Widget child, VoidCallback? onTap}) => Material(
-        color: surface(context),
-        elevation: 2,
-        borderRadius: BorderRadius.circular(20),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(onTap: onTap, child: child),
+  Widget card({required Widget child, VoidCallback? onTap}) => Container(
+        decoration: BoxDecoration(
+            color: surface(context),
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: [
+              BoxShadow(color: purple.withAlpha(30), blurRadius: 18, offset: const Offset(0, 6))
+            ]),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+              borderRadius: BorderRadius.circular(22), onTap: onTap, child: child),
+        ),
       );
 
-  Widget category(String name, IconData icon) => card(
-        onTap: () => go(context, name == 'Files' ? const FilesPage() : CategoryPage(name)),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, size: 34, color: purple),
-          const SizedBox(height: 8),
-          Text(name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-        ]),
-      );
-
-  Widget actions() => Row(children: [
-        for (final (label, icon, bg, fg, page) in [
-          ('Send', Icons.send_rounded, purple, Colors.white, const JoinPage() as Widget),
-          ('Receive', Icons.download_rounded, gold, dark, const HostPage()),
-        ])
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: bg, foregroundColor: fg),
-                onPressed: () => openPage(context, page),
-                icon: Icon(icon),
-                label: Text(label),
+  Widget storageCard() {
+    if (allowed == false) {
+      return card(
+          onTap: load,
+          child: const Padding(
+              padding: EdgeInsets.all(18),
+              child: Row(children: [
+                Icon(Icons.lock_open_rounded, color: purple, size: 34),
+                SizedBox(width: 14),
+                Expanded(child: Text('Allow file access to see and share your files')),
+                Text('Allow',
+                    style: TextStyle(color: purple, fontWeight: FontWeight.w700)),
+              ])));
+    }
+    final s = library.storage;
+    if (s == null) return card(child: const ListTile(title: Text('Reading storage')));
+    final used = s[0] - s[1];
+    int sum(String k) => library.files[k]!.fold<int>(0, (a, i) => a + i.size);
+    final parts = <(String, int, Color)>[
+      ('Videos', sum('Videos'), purple),
+      ('Photos', sum('Photos'), gold),
+      ('Music', sum('Music'), const Color(0xFFFF5C8A)),
+      ('Documents', sum('Documents'), const Color(0xFF22B8CF)),
+      ('Apps', library.apps.fold<int>(0, (a, m) => a + (m['size'] as int)),
+          const Color(0xFF37C871)),
+    ];
+    final other = used - parts.fold<int>(0, (a, p) => a + p.$2);
+    parts.add(('Other', other < 0 ? 0 : other, const Color(0xFF8E8AA8)));
+    return card(
+      onTap: () => go(context, const LibraryPage(tab: 7)),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(sizeText(used),
+                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+            Expanded(child: Text('  used of ${sizeText(s[0])}')),
+            Text('${(used / s[0] * 100).round()}%',
+                style: const TextStyle(color: purple, fontWeight: FontWeight.w700)),
+          ]),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: ColoredBox(
+              color: purple.withAlpha(30),
+              child: LayoutBuilder(
+                builder: (_, box) => Row(children: [
+                  for (final p in parts)
+                    Container(height: 14, width: box.maxWidth * p.$2 / s[0], color: p.$3),
+                  const Spacer(),
+                ]),
               ),
             ),
           ),
-      ]);
-
-  Widget storageCard() {
-    final s = library.storage;
-    if (s == null) return const SizedBox.shrink();
-    final used = s[0] - s[1];
-    final part = used / s[0];
-    return card(
-      onTap: () => go(context, const FilesPage()),
-      child: ListTile(
-        contentPadding: const EdgeInsets.all(14),
-        leading: Stack(alignment: Alignment.center, children: [
-          CircularProgressIndicator(
-              value: part, color: gold, backgroundColor: purple.withAlpha(60), strokeWidth: 6),
-          Text('${(part * 100).round()}%', style: const TextStyle(fontSize: 10)),
+          const SizedBox(height: 14),
+          Wrap(spacing: 16, runSpacing: 8, children: [
+            for (final p in parts)
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                CircleAvatar(radius: 4, backgroundColor: p.$3),
+                const SizedBox(width: 6),
+                Text('${p.$1} ${sizeText(p.$2)}', style: const TextStyle(fontSize: 11)),
+              ]),
+          ]),
         ]),
-        title: const Text('Internal Storage'),
-        subtitle: Text('${sizeText(used)} / ${sizeText(s[0])}'),
-        trailing: const Icon(Icons.chevron_right),
       ),
     );
   }
 
-  Widget home() => ListView(padding: const EdgeInsets.all(16), children: [
-        Image.asset('assets/icon/app_icon.png', height: 150),
-        const Text('Share More. Faster. Anywhere.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontStyle: FontStyle.italic, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 14),
+  Widget home() => ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 100), children: [
+        storageCard(),
+        const SizedBox(height: 16),
         TextField(
             textInputAction: TextInputAction.search,
-            onSubmitted: (v) => go(context, CategoryPage('Search', query: v)),
+            onSubmitted: (v) => go(context, LibraryPage(tab: 1, query: v)),
             decoration: const InputDecoration(
-                hintText: 'Search files...', prefixIcon: Icon(Icons.search))),
-        const SizedBox(height: 14),
+                hintText: 'Search files', prefixIcon: Icon(Icons.search), isDense: true)),
+        const SizedBox(height: 16),
         GridView.count(
             crossAxisCount: 3,
+            padding: EdgeInsets.zero,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
             children: [
-              category('Apps', Icons.apps),
-              category('Photos', Icons.image),
-              category('Videos', Icons.smart_display),
-              category('Music', Icons.music_note),
-              category('Documents', Icons.description),
-              category('Files', Icons.folder),
+              for (final (name, icon, page) in const [
+                ('Apps', Icons.apps_rounded, 0),
+                ('Photos', Icons.image_rounded, 1),
+                ('Videos', Icons.smart_display_rounded, 3),
+                ('Music', Icons.music_note_rounded, 5),
+                ('Documents', Icons.description_rounded, 6),
+                ('Files', Icons.folder_rounded, 7),
+              ])
+                card(
+                  onTap: () => go(context, LibraryPage(tab: page)),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Icon(icon, size: 34, color: purple),
+                    const SizedBox(height: 8),
+                    Text(name,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  ]),
+                ),
             ]),
-        const SizedBox(height: 14),
-        storageCard(),
-        const SizedBox(height: 14),
-        actions(),
       ]);
 
   Widget transfer() {
@@ -134,87 +168,54 @@ class _HomeState extends State<Home> {
       const SizedBox(height: 24),
       if (busy.isNotEmpty) OutlinedButton(onPressed: link.cancel, child: const Text('Cancel')),
       if (link.connected)
-        TextButton(onPressed: link.disconnect, child: const Text('Disconnect'))
-      else
-        actions(),
+        TextButton(onPressed: link.disconnect, child: const Text('Disconnect')),
     ]);
   }
+
+  Widget navItem(int i, IconData icon, String label) => Expanded(
+        child: InkResponse(
+          onTap: () => setState(() => tab = i),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, color: tab == i ? purple : Colors.grey),
+              Text(label,
+                  style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: tab == i ? FontWeight.w700 : FontWeight.w500,
+                      color: tab == i ? purple : Colors.grey)),
+            ]),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: Listenable.merge([library, link]),
         builder: (context, _) => Scaffold(
-          appBar: AppBar(title: const Text('K-Share'), actions: [
-            IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
+          appBar: header(const ['K-Share', 'Transfer', 'History', 'Settings'][tab], actions: [
+            if (tab == 0)
+              IconButton(onPressed: load, icon: const Icon(Icons.refresh_rounded)),
           ]),
-          body: [home, transfer, () => HistoryView(key: ValueKey(library.history.length)), () => const SettingsView()][tab](),
+          body: [home, transfer, () => HistoryView(), () => const SettingsView()][tab](),
+          floatingActionButton: tab < 2 && !link.connected ? floating(context) : null,
+          floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
           bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
             if (tab != 1) const SendBar(),
-            NavigationBar(
-              selectedIndex: tab,
-              onDestinationSelected: (i) => setState(() => tab = i),
-              destinations: const [
-                NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
-                NavigationDestination(icon: Icon(Icons.swap_horiz), label: 'Transfer'),
-                NavigationDestination(icon: Icon(Icons.history), label: 'History'),
-                NavigationDestination(icon: Icon(Icons.settings), label: 'Settings'),
-              ],
+            Material(
+              color: surface(context),
+              elevation: 12,
+              child: SafeArea(
+                top: false,
+                child: Row(children: [
+                  navItem(0, Icons.home_rounded, 'Home'),
+                  navItem(1, Icons.swap_horiz_rounded, 'Transfer'),
+                  navItem(2, Icons.history_rounded, 'History'),
+                  navItem(3, Icons.settings_rounded, 'Settings'),
+                ]),
+              ),
             ),
           ]),
         ),
-      );
-}
-
-/// Folder browser; whole folders can be selected.
-class FilesPage extends StatefulWidget {
-  const FilesPage({super.key, this.path = root});
-  final String path;
-  @override
-  State<FilesPage> createState() => _FilesState();
-}
-
-class _FilesState extends State<FilesPage> {
-  late final Future<List<(FileSystemEntity, int)>> list = read();
-
-  Future<List<(FileSystemEntity, int)>> read() async {
-    final all = await Directory(widget.path)
-        .list()
-        .where((e) => !e.path.split('/').last.startsWith('.'))
-        .toList();
-    all.sort((a, b) {
-      if ((a is Directory) != (b is Directory)) return a is Directory ? -1 : 1;
-      return a.path.toLowerCase().compareTo(b.path.toLowerCase());
-    });
-    return [for (final e in all) (e, e is File ? (await e.stat()).size : 0)];
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-            title: Text(widget.path == root ? 'Files' : widget.path.split('/').last)),
-        body: FutureBuilder(
-          future: list,
-          builder: (_, s) => s.data == null
-              ? Center(child: Text(s.hasError ? 'Cannot open this folder' : 'Loading'))
-              : ListenableBuilder(
-                  listenable: library,
-                  builder: (context, _) => ListView(children: [
-                    for (final (e, size) in s.data!)
-                      ListTile(
-                        leading: Icon(e is Directory ? Icons.folder : Icons.description,
-                            color: e is Directory ? gold : purple),
-                        title: Text(e.path.split('/').last),
-                        subtitle: e is File ? Text(sizeText(size)) : null,
-                        trailing: IconButton(
-                            onPressed: () => library.toggle(e.path, size),
-                            icon: tick(library.selected.containsKey(e.path))),
-                        onTap: e is Directory
-                            ? () => go(context, FilesPage(path: e.path))
-                            : () => library.toggle(e.path, size),
-                      ),
-                  ]),
-                ),
-        ),
-        bottomNavigationBar: const SendBar(),
       );
 }

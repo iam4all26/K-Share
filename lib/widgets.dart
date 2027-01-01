@@ -35,7 +35,7 @@ Widget preview(String path) {
 }
 
 Widget tick(bool on) => Icon(on ? Icons.check_circle : Icons.circle_outlined,
-    color: on ? purple : Colors.white70, shadows: const [Shadow(blurRadius: 4)]);
+    color: on ? purple : Colors.grey);
 
 Widget ring(Meter m, double size) => SizedBox(
       width: size,

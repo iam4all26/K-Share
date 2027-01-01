@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:kshare_apps/kshare_apps.dart';
 import 'library.dart';
 import 'main.dart';
+import 'ui.dart';
 import 'transfer.dart';
 import 'widgets.dart';
 
@@ -31,36 +32,57 @@ String dayName(DateTime d) {
   return '${d.day}/${d.month}/${d.year}';
 }
 
-/// One category, one folder of a category, or search results.
-class CategoryPage extends StatefulWidget {
-  const CategoryPage(this.kind, {super.key, this.folder, this.query = ''});
-  final String kind;
-  final String? folder;
+/// Every category on one swipeable screen.
+class LibraryPage extends StatefulWidget {
+  const LibraryPage({super.key, this.tab = 0, this.query = '', this.folder, this.kind});
+  final int tab;
   final String query;
+  final String? folder, kind;
   @override
-  State<CategoryPage> createState() => _CategoryState();
+  State<LibraryPage> createState() => _LibraryState();
 }
 
-class _CategoryState extends State<CategoryPage> {
+class FolderPage extends LibraryPage {
+  const FolderPage(String kind, String folder, {super.key}) : super(kind: kind, folder: folder);
+}
+
+class _LibraryState extends State<LibraryPage> with TickerProviderStateMixin {
+  // Pages: Apps, Photos, Albums, Videos, Folders, Music, Documents, Files
+  static const names = ['Apps', 'Photos', 'Videos', 'Music', 'Documents', 'Files'];
+  static const first = [0, 1, 3, 5, 6, 7];
+  static const groupOf = [0, 1, 1, 2, 2, 3, 4, 5];
+  late final controller = TabController(length: 8, vsync: this, initialIndex: widget.tab);
+  late final top = TabController(length: 6, vsync: this, initialIndex: groupOf[widget.tab]);
   String sort = 'Newest';
   late String query = widget.query;
-  bool byFolder = false;
+
+  @override
+  void initState() {
+    super.initState();
+    top.index; // create both controllers now, not in dispose
+    controller.addListener(() {
+      top.animateTo(groupOf[controller.index]);
+      setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    top.dispose();
+    super.dispose();
+  }
 
   Widget pick(String path, int size, Widget child) => GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => library.toggle(path, size),
       child: child);
 
-  List<Item> get items {
-    final all = widget.kind == 'Search'
-        ? library.files.values.expand((l) => l)
-        : library.files[widget.kind] ?? <Item>[];
-    return sorted(
-        all.where((i) =>
-            (widget.folder == null || File(i.path).parent.path == widget.folder) &&
-            i.name.toLowerCase().contains(query.toLowerCase())),
-        sort);
-  }
+  List<Item> items(String kind) => sorted(
+      (library.files[kind] ?? <Item>[]).where((i) =>
+          (widget.folder == null || File(i.path).parent.path == widget.folder) &&
+          i.name.toLowerCase().contains(query.toLowerCase())),
+      sort);
 
   Widget row(Item i) => ListTile(
         leading: ClipRRect(
@@ -178,7 +200,7 @@ class _CategoryState extends State<CategoryPage> {
         },
       );
 
-  Widget folders(List<Item> list) {
+  Widget folders(String kind, List<Item> list) {
     final map = <String, List<Item>>{};
     for (final i in list) {
       map.putIfAbsent(File(i.path).parent.path, () => []).add(i);
@@ -192,15 +214,15 @@ class _CategoryState extends State<CategoryPage> {
           title: Text(f.key.split('/').last),
           subtitle: Text('${f.value.length} items'),
           onTap: () => Navigator.push(context,
-              MaterialPageRoute(builder: (_) => CategoryPage(widget.kind, folder: f.key))),
+              MaterialPageRoute(builder: (_) => FolderPage(kind, f.key))),
         ),
     ]);
   }
 
   Widget apps() => GridView.builder(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(8),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3, mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: .85),
+            crossAxisCount: 5, mainAxisSpacing: 6, crossAxisSpacing: 6, childAspectRatio: .66),
         itemCount: library.apps.length,
         itemBuilder: (_, n) {
           final a = library.apps[n];
@@ -217,11 +239,14 @@ class _CategoryState extends State<CategoryPage> {
               child: InkWell(
                 onTap: split ? null : () => library.toggle(path, a['size'] as int),
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Image.memory(a['icon'], width: 52, height: 52, gaplessPlayback: true),
-                  const SizedBox(height: 8),
-                  Text(a['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Image.memory(a['icon'], width: 38, height: 38, gaplessPlayback: true),
+                  const SizedBox(height: 6),
+                  Text(a['name'] as String,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 10)),
                   Text(split ? 'Split app' : sizeText(a['size'] as int),
-                      style: const TextStyle(fontSize: 12)),
+                      style: const TextStyle(fontSize: 9, color: Colors.grey)),
                 ]),
               ),
             ),
@@ -229,63 +254,173 @@ class _CategoryState extends State<CategoryPage> {
         },
       );
 
+  Widget listOf(String kind, Widget Function(List<Item>) build) {
+    final list = items(kind);
+    if (list.isEmpty) {
+      return Center(child: Text(library.scanning ? 'Searching' : 'Nothing found'));
+    }
+    return build(list);
+  }
+
+  Widget rows(List<Item> list) =>
+      ListView.builder(itemCount: list.length, itemBuilder: (_, n) => row(list[n]));
+
+  Widget page(int i) => switch (i) {
+        0 => apps(),
+        1 => listOf('Photos', photos),
+        2 => listOf('Photos', (l) => folders('Photos', l)),
+        3 => listOf('Videos', videos),
+        4 => listOf('Videos', (l) => folders('Videos', l)),
+        5 => listOf('Music', rows),
+        6 => listOf('Documents', rows),
+        _ => const FilesView(),
+      };
+
+  PopupMenuButton<String> sortButton() => PopupMenuButton<String>(
+        icon: const Icon(Icons.sort_rounded),
+        initialValue: sort,
+        onSelected: (v) => setState(() => sort = v),
+        itemBuilder: (_) => [for (final s in sorts) PopupMenuItem(value: s, child: Text(s))],
+      );
+
   @override
   Widget build(BuildContext context) {
-    final toggles = widget.folder == null &&
-        (widget.kind == 'Photos' || widget.kind == 'Videos');
+    if (widget.folder != null) {
+      return Scaffold(
+        appBar: header(widget.folder!.split('/').last, actions: [sortButton()]),
+        body: ListenableBuilder(
+            listenable: library,
+            builder: (_, __) =>
+                listOf(widget.kind!, widget.kind == 'Photos' ? photos : videos)),
+        bottomNavigationBar: const SendBar(),
+      );
+    }
+    final n = controller.index;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.folder?.split('/').last ?? widget.kind),
-        actions: [
-          if (widget.kind != 'Apps')
-            PopupMenuButton<String>(
-              icon: const Icon(Icons.sort),
-              initialValue: sort,
-              onSelected: (v) => setState(() => sort = v),
-              itemBuilder: (_) =>
-                  [for (final s in sorts) PopupMenuItem(value: s, child: Text(s))],
-            ),
-        ],
+      appBar: header(
+        'Library',
+        actions: [sortButton()],
+        bottom: TabBar(
+          controller: top,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white70,
+          indicatorColor: gold,
+          indicatorWeight: 3,
+          dividerColor: Colors.transparent,
+          onTap: (i) => controller.animateTo(first[i]),
+          tabs: [for (final name in names) Tab(text: name)],
+        ),
       ),
       body: Column(children: [
-        if (widget.kind != 'Apps')
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            child: TextFormField(
-                initialValue: query,
-                onChanged: (v) => setState(() => query = v),
-                decoration: const InputDecoration(
-                    hintText: 'Search', prefixIcon: Icon(Icons.search), isDense: true)),
-          ),
-        if (toggles)
-          SegmentedButton<bool>(
-            segments: [
-              ButtonSegment(value: false, label: Text('All ${widget.kind.toLowerCase()}')),
-              ButtonSegment(
-                  value: true, label: Text(widget.kind == 'Photos' ? 'Albums' : 'Folders')),
-            ],
-            selected: {byFolder},
-            onSelectionChanged: (v) => setState(() => byFolder = v.first),
-          ),
+        if (n >= 1 && n <= 4)
+          Row(children: [
+            for (final (i, label) in (n <= 2
+                ? [(1, 'All photos'), (2, 'Albums')]
+                : [(3, 'All videos'), (4, 'Folders')]))
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 38),
+                        backgroundColor: n == i ? purple : purple.withAlpha(28),
+                        foregroundColor:
+                            n == i ? Colors.white : Theme.of(context).colorScheme.onSurface),
+                    onPressed: () => controller.animateTo(i),
+                    child: Text(label),
+                  ),
+                ),
+              ),
+          ]),
         Expanded(
           child: ListenableBuilder(
             listenable: library,
-            builder: (context, _) {
-              if (widget.kind == 'Apps') return apps();
-              final list = items;
-              if (list.isEmpty) {
-                return Center(child: Text(library.scanning ? 'Searching' : 'Nothing found'));
-              }
-              if (byFolder) return folders(list);
-              if (widget.kind == 'Photos') return photos(list);
-              if (widget.kind == 'Videos') return videos(list);
-              return ListView.builder(
-                  itemCount: list.length, itemBuilder: (_, n) => row(list[n]));
-            },
+            builder: (_, __) => TabBarView(
+                controller: controller, children: [for (var i = 0; i < 8; i++) page(i)]),
           ),
         ),
       ]),
+      floatingActionButton:
+          library.selected.isEmpty && !link.connected ? floating(context) : null,
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       bottomNavigationBar: const SendBar(),
+    );
+  }
+}
+
+/// Folder browser; whole folders can be selected.
+class FilesView extends StatefulWidget {
+  const FilesView({super.key});
+  @override
+  State<FilesView> createState() => _FilesState();
+}
+
+class _FilesState extends State<FilesView> with AutomaticKeepAliveClientMixin {
+  String path = root;
+  List<(FileSystemEntity, int)> list = [];
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    open(root);
+  }
+
+  Future<void> open(String next) async {
+    try {
+      final all = await Directory(next)
+          .list()
+          .where((e) => !e.path.split('/').last.startsWith('.'))
+          .toList();
+      all.sort((a, b) {
+        if ((a is Directory) != (b is Directory)) return a is Directory ? -1 : 1;
+        return a.path.toLowerCase().compareTo(b.path.toLowerCase());
+      });
+      final read = [for (final e in all) (e, e is File ? (await e.stat()).size : 0)];
+      if (mounted) {
+        setState(() {
+          path = next;
+          list = read;
+        });
+      }
+    } catch (_) {
+      // Folder cannot be opened.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return PopScope(
+      canPop: path == root,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) open(Directory(path).parent.path);
+      },
+      child: ListenableBuilder(
+        listenable: library,
+        builder: (context, _) => ListView(padding: const EdgeInsets.only(bottom: 90), children: [
+          if (path != root)
+            ListTile(
+                leading: const Icon(Icons.arrow_upward_rounded),
+                title: Text(path.split('/').last),
+                onTap: () => open(Directory(path).parent.path)),
+          for (final (e, size) in list)
+            ListTile(
+              leading: Icon(e is Directory ? Icons.folder_rounded : Icons.description_rounded,
+                  size: 34, color: e is Directory ? gold : purple),
+              title: Text(e.path.split('/').last),
+              subtitle: e is File ? Text(sizeText(size)) : null,
+              trailing: IconButton(
+                  onPressed: () => library.toggle(e.path, size),
+                  icon: tick(library.selected.containsKey(e.path))),
+              onTap: e is Directory ? () => open(e.path) : () => library.toggle(e.path, size),
+            ),
+        ]),
+      ),
     );
   }
 }

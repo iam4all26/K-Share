@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:kshare_apps/kshare_apps.dart';
 import 'library.dart';
 import 'main.dart';
+import 'ui.dart';
 import 'widgets.dart';
 
 class SettingsView extends StatelessWidget {
@@ -65,7 +66,7 @@ class HotspotPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Hotspot Help')),
+        appBar: header('Hotspot Help'),
         body: ListView(padding: const EdgeInsets.all(24), children: [
           const Icon(Icons.wifi_tethering, size: 130, color: purple),
           const Text('Use Hotspot',

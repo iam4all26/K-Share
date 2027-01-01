@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'ui.dart';
 
 /// Text stored in the QR code on the Receive screen.
 String qrData(List<String> addresses, String code) =>
@@ -34,7 +35,7 @@ class _ScanState extends State<ScanPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Scan QR Code')),
+        appBar: header('Scan QR Code'),
         body: Column(children: [
           Expanded(child: MobileScanner(onDetect: detect)),
           const SafeArea(

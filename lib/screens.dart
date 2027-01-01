@@ -3,6 +3,7 @@ import 'category.dart';
 import 'library.dart';
 import 'main.dart';
 import 'transfer.dart';
+import 'ui.dart';
 import 'widgets.dart';
 
 String clock(int s) => [s ~/ 3600, s ~/ 60 % 60, s % 60]
@@ -83,7 +84,7 @@ class _TransferState extends State<TransferPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Transfer')),
+        appBar: header('Transfer'),
         body: ListenableBuilder(
           listenable: Listenable.merge([link, library]),
           builder: (context, _) {
@@ -133,7 +134,7 @@ class ConnectedPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Connected')),
+        appBar: header('Connected'),
         body: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -166,61 +167,57 @@ void showFiles(BuildContext context, Record r) => showModalBottomSheet(
       ]),
     );
 
-class HistoryView extends StatefulWidget {
-  const HistoryView({super.key});
-  @override
-  State<HistoryView> createState() => _HistoryState();
-}
+class HistoryView extends StatelessWidget {
+  HistoryView({super.key});
 
-class _HistoryState extends State<HistoryView> {
-  int filter = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final list = library.history
-        .where((r) => filter == 0 || r.sent == (filter == 1))
-        .toList();
-    String? day;
-    return ListView(padding: const EdgeInsets.all(12), children: [
-      SegmentedButton<int>(
-        segments: const [
-          ButtonSegment(value: 0, label: Text('All')),
-          ButtonSegment(value: 1, label: Text('Sent')),
-          ButtonSegment(value: 2, label: Text('Received')),
-        ],
-        selected: {filter},
-        onSelectionChanged: (v) => setState(() => filter = v.first),
-      ),
-      if (list.isEmpty)
-        const Padding(
-            padding: EdgeInsets.all(40),
-            child: Text('No transfers yet', textAlign: TextAlign.center)),
-      for (final r in list) ...[
-        if (day != (day = dayName(r.time)))
-          Padding(
-              padding: const EdgeInsets.all(10),
-              child: Text(day!, style: const TextStyle(fontWeight: FontWeight.w700))),
-        Card(
-          color: surface(context),
-          child: ListTile(
-            leading: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: SizedBox(width: 50, height: 50, child: preview(r.paths.first))),
-            title: Text(
-                r.paths.length == 1 ? r.paths.first.split('/').last : '${r.paths.length} files',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis),
-            subtitle: Text(
-                '${r.sent ? 'Sent' : 'Received'}, ${sizeText(r.size)}, '
-                '${TimeOfDay.fromDateTime(r.time).format(context)}'),
-            trailing: IconButton(
-                tooltip: 'Remove from history',
-                onPressed: () => library.remove(r),
-                icon: const Icon(Icons.close)),
-            onTap: () => showFiles(context, r),
+  Widget page(BuildContext context, int filter) {
+    final list =
+        library.history.where((r) => filter == 0 || r.sent == (filter == 1)).toList();
+    if (list.isEmpty) return const Center(child: Text('No transfers yet'));
+    return ListView.builder(
+      padding: const EdgeInsets.all(12),
+      itemCount: list.length,
+      itemBuilder: (_, n) {
+        final r = list[n];
+        final day = dayName(r.time);
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (n == 0 || dayName(list[n - 1].time) != day)
+            Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(day, style: const TextStyle(fontWeight: FontWeight.w700))),
+          Card(
+            color: surface(context),
+            child: ListTile(
+              leading: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: SizedBox(width: 50, height: 50, child: preview(r.paths.first))),
+              title: Text(
+                  r.paths.length == 1
+                      ? r.paths.first.split('/').last
+                      : '${r.paths.length} files',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis),
+              subtitle: Text('${r.sent ? 'Sent' : 'Received'}, ${sizeText(r.size)}, '
+                  '${TimeOfDay.fromDateTime(r.time).format(context)}'),
+              trailing: IconButton(
+                  tooltip: 'Remove from history',
+                  onPressed: () => library.remove(r),
+                  icon: const Icon(Icons.close)),
+              onTap: () => showFiles(context, r),
+            ),
           ),
-        ),
-      ],
-    ]);
+        ]);
+      },
+    );
   }
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+        length: 3,
+        child: Column(children: [
+          pills(context, const ['All', 'Sent', 'Received']),
+          Expanded(
+              child: TabBarView(children: [for (var i = 0; i < 3; i++) page(context, i)])),
+        ]),
+      );
 }

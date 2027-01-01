@@ -107,3 +107,10 @@ Next: stage 3
 
 Stage 3 done, version 2.2.0+13 (k-share-phase13.zip, NOT built or tested): lib/connect.dart (tabbed Send and Receive, copy buttons), lib/settings.dart (Settings, Hotspot Help with Open Settings), video durations
 Next: build and test on two phones, fix errors, compare screens with the owner's mock-ups; then open files from History, device names, background transfer, encryption
+
+Version 2.3.0+14 (k-share-phase14.zip, NOT built or tested), from owner feedback that it looked like default Flutter:
+- Poppins font (assets/fonts, OFL), white light background, lib/ui.dart (purple bubble header, pill tabs, floating Send/Receive)
+- No back arrows anywhere (system back works); no tick marks in tabs
+- One swipeable Library screen (Apps 5 per row, Photos, Albums, Videos, Folders, Music, Documents, Files); swipeable Send, Receive, History
+- Home: no logo; storage card with colour breakdown by type, or an Allow access card
+Owner's standard: must not look like stock Flutter; use own judgement on design

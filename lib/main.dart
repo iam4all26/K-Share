@@ -26,20 +26,35 @@ Future<void> setTheme(ThemeMode mode) async {
 
 ThemeData appTheme(Brightness b) {
   final isDark = b == Brightness.dark;
-  final scheme = ColorScheme.fromSeed(seedColor: purple, brightness: b)
-      .copyWith(primary: purple, onPrimary: Colors.white);
+  final back = isDark ? dark : Colors.white;
+  final scheme = ColorScheme.fromSeed(seedColor: purple, brightness: b).copyWith(
+      primary: purple, onPrimary: Colors.white, surface: back, surfaceTint: Colors.transparent);
   return ThemeData(
     colorScheme: scheme,
-    scaffoldBackgroundColor: isDark ? dark : const Color(0xFFF7F5FF),
-    appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0),
+    fontFamily: 'Poppins',
+    scaffoldBackgroundColor: back,
+    splashFactory: NoSplash.splashFactory,
+    highlightColor: purple.withAlpha(18),
+    appBarTheme: const AppBarTheme(
+        backgroundColor: purple,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        titleTextStyle: TextStyle(
+            fontFamily: 'Poppins', fontSize: 20, fontWeight: FontWeight.w700, color: Colors.white)),
+    listTileTheme: const ListTileThemeData(
+        titleTextStyle: TextStyle(fontFamily: 'Poppins', fontSize: 13.5, fontWeight: FontWeight.w500),
+        subtitleTextStyle: TextStyle(fontFamily: 'Poppins', fontSize: 11.5, color: Colors.grey)),
     filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-            minimumSize: const Size(64, 52),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)))),
+            minimumSize: const Size(64, 50),
+            shape: const StadiumBorder(),
+            textStyle: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600))),
     inputDecorationTheme: InputDecorationTheme(
         filled: true,
+        fillColor: purple.withAlpha(20),
         border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
+            borderRadius: BorderRadius.circular(30), borderSide: BorderSide.none)),
   );
 }
 

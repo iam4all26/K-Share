@@ -5,16 +5,8 @@ import 'main.dart';
 import 'scan.dart';
 import 'settings.dart';
 import 'transfer.dart';
+import 'ui.dart';
 import 'widgets.dart';
-
-Widget tabs(List<String> names, int selected, void Function(int) onPick) => SegmentedButton<int>(
-      showSelectedIcon: false,
-      segments: [
-        for (var i = 0; i < names.length; i++) ButtonSegment(value: i, label: Text(names[i]))
-      ],
-      selected: {selected},
-      onSelectionChanged: (v) => onPick(v.first),
-    );
 
 Widget helpButton(BuildContext context) => IconButton(
     tooltip: 'Hotspot help',
@@ -33,7 +25,6 @@ class _HostState extends State<HostPage> {
   List<String> addresses = [];
   String problem = '';
   bool moved = false;
-  int tab = 0;
 
   @override
   void initState() {
@@ -100,34 +91,45 @@ class _HostState extends State<HostPage> {
       );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Receive'), actions: [helpButton(context)]),
-        body: ListView(padding: const EdgeInsets.all(20), children: [
-          tabs(const ['QR Code', 'Code', 'IP Address'], tab, (v) => setState(() => tab = v)),
-          const SizedBox(height: 20),
-          if (tab == 0 && addresses.isNotEmpty)
-            Center(
-                child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border.all(color: purple, width: 3),
-                  borderRadius: BorderRadius.circular(24)),
-              child: QrImageView(data: qrData(addresses, link.code), size: 230),
-            )),
-          if (tab != 2) value('Code', link.code),
-          if (tab != 1)
-            for (final a in addresses) value('IP address', a),
-          const SizedBox(height: 16),
-          Text(
-              problem.isNotEmpty
-                  ? problem
-                  : addresses.isEmpty
-                      ? 'Connect to Wi-Fi or turn on your hotspot'
-                      : 'Waiting for the other phone',
-              textAlign: TextAlign.center),
+  Widget build(BuildContext context) {
+    final status = Text(
+        problem.isNotEmpty
+            ? problem
+            : addresses.isEmpty
+                ? 'Connect to Wi-Fi or turn on your hotspot'
+                : 'Waiting for the other phone',
+        textAlign: TextAlign.center);
+    Widget page(List<Widget> children) =>
+        ListView(padding: const EdgeInsets.all(20), children: [...children, status]);
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        appBar: header('Receive', actions: [helpButton(context)]),
+        body: Column(children: [
+          pills(context, const ['QR Code', 'Code', 'IP Address']),
+          Expanded(
+            child: TabBarView(children: [
+              page([
+                if (addresses.isNotEmpty)
+                  Center(
+                      child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                        color: Colors.white,
+                        border: Border.all(color: purple, width: 3),
+                        borderRadius: BorderRadius.circular(24)),
+                    child: QrImageView(data: qrData(addresses, link.code), size: 230),
+                  )),
+                value('Code', link.code),
+              ]),
+              page([value('Code', link.code)]),
+              page([for (final a in addresses) value('IP address', a)]),
+            ]),
+          ),
         ]),
-      );
+      ),
+    );
+  }
 }
 
 /// Send: scan the QR code, pick a nearby phone or type the address.
@@ -142,7 +144,6 @@ class _JoinState extends State<JoinPage> {
   List<String> found = [];
   String status = '';
   bool searching = false, connecting = false;
-  int tab = 0;
 
   @override
   void initState() {
@@ -207,48 +208,60 @@ class _JoinState extends State<JoinPage> {
       );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Send'), actions: [helpButton(context)]),
-        body: ListView(padding: const EdgeInsets.all(20), children: [
-          tabs(const ['Scan QR', 'Nearby', 'Manual'], tab, (v) => setState(() => tab = v)),
-          const SizedBox(height: 20),
-          if (tab == 0) ...[
-            const Icon(Icons.qr_code_scanner, size: 180, color: purple),
-            const Text('Scan the QR code on the receiving phone', textAlign: TextAlign.center),
-            const SizedBox(height: 20),
-            FilledButton(
-                onPressed: connecting ? null : scan, child: const Text('Open scanner')),
-          ],
-          if (tab == 1) ...[
-            TextButton.icon(
-                onPressed: searching ? null : search,
-                icon: const Icon(Icons.refresh),
-                label: Text(searching ? 'Searching' : 'Search again')),
-            if (searching) const LinearProgressIndicator(color: gold),
-            if (!searching && found.isEmpty)
-              const Text('No phone found. Open Receive on the other phone.',
-                  textAlign: TextAlign.center),
-            for (final a in found)
-              Card(
-                color: surface(context),
-                child: ListTile(
-                  leading: const Icon(Icons.phone_android, color: purple),
-                  title: Text(a),
-                  trailing: Icon(ip.text == a ? Icons.check_circle : Icons.chevron_right),
-                  onTap: () => setState(() => ip.text = a),
-                ),
-              ),
-          ],
-          if (tab == 2) field(ip, 'IP address'),
-          if (tab != 0) ...[
-            const SizedBox(height: 8),
-            field(code, '6 digit code'),
-            FilledButton(
-                onPressed: connecting ? null : connect,
-                child: Text(connecting ? 'Connecting' : 'Connect')),
-          ],
-          const SizedBox(height: 14),
-          Text(status, textAlign: TextAlign.center),
+  Widget build(BuildContext context) {
+    Widget page(List<Widget> children) => ListView(
+        padding: const EdgeInsets.all(20),
+        children: [...children, const SizedBox(height: 14), Text(status, textAlign: TextAlign.center)]);
+    final join = [
+      field(code, '6 digit code'),
+      FilledButton(
+          onPressed: connecting ? null : connect,
+          child: Text(connecting ? 'Connecting' : 'Connect')),
+    ];
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        appBar: header('Send', actions: [helpButton(context)]),
+        body: Column(children: [
+          pills(context, const ['Scan QR', 'Nearby', 'Manual']),
+          Expanded(
+            child: TabBarView(children: [
+              page([
+                const Icon(Icons.qr_code_scanner_rounded, size: 170, color: purple),
+                const Text('Scan the QR code on the receiving phone',
+                    textAlign: TextAlign.center),
+                const SizedBox(height: 20),
+                FilledButton(
+                    onPressed: connecting ? null : scan, child: const Text('Open scanner')),
+              ]),
+              page([
+                TextButton.icon(
+                    onPressed: searching ? null : search,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: Text(searching ? 'Searching' : 'Search again')),
+                if (searching) const LinearProgressIndicator(color: gold),
+                if (!searching && found.isEmpty)
+                  const Text('No phone found. Open Receive on the other phone.',
+                      textAlign: TextAlign.center),
+                for (final a in found)
+                  Card(
+                    color: surface(context),
+                    child: ListTile(
+                      leading: const Icon(Icons.phone_android_rounded, color: purple),
+                      title: Text(a),
+                      trailing:
+                          Icon(ip.text == a ? Icons.check_circle : Icons.chevron_right),
+                      onTap: () => setState(() => ip.text = a),
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                ...join,
+              ]),
+              page([field(ip, 'IP address'), ...join]),
+            ]),
+          ),
         ]),
-      );
+      ),
+    );
+  }
 }
