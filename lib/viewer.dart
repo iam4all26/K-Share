@@ -101,6 +101,7 @@ class _PhotoState extends State<PhotoViewer> {
                 setState(() => zoomed = zoom.value.getMaxScaleOnAxis() > 1.05),
             child: Center(
                 child: Image.file(File(widget.paths[i]),
+                    cacheWidth: 2160,
                     errorBuilder: (_, __, ___) => const Text('Cannot show this image',
                         style: TextStyle(color: Colors.white)))),
           ),

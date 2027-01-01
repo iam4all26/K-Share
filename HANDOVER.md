@@ -140,3 +140,8 @@ Version 2.6.0+18 (k-share-phase18.zip, NOT built or tested). Owner confirmed 2.5
 Version 2.6.1+19 (k-share-phase19.zip, NOT built or tested). Owner confirmed PC sharing works.
 - Selected folders download on the PC as one zip (lib/zip.dart, stored, streamed; falls back to single files above 4 GB or 65535 files)
 - Hidden files and empty folders are not included
+
+Version 2.6.2+20 (k-share-phase20.zip, NOT built or tested). Owner saw lag on a phone with 20,000+ images.
+- lib/thumb.dart: thumbnail queue (3 at a time, newest first, off-screen dropped, 500 in memory)
+- Photo and video thumbnails made natively at small size with a disk cache
+- Sorted lists and date groups are cached; one update for Select all; fewer rebuilds during the first scan

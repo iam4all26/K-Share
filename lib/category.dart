@@ -102,11 +102,25 @@ class _LibraryState extends State<LibraryPage> with TickerProviderStateMixin {
       onLongPress: () => library.toggle(path, size),
       child: child);
 
-  List<Item> items(String kind) => sorted(
-      (library.files[kind] ?? <Item>[]).where((i) =>
-          (widget.folder == null || File(i.path).parent.path == widget.folder) &&
-          i.name.toLowerCase().contains(query.toLowerCase())),
-      sort);
+  // Sorting thousands of files is done once, not on every tap.
+  final _sorted = <String, ((List<Item>, String, String), List<Item>)>{};
+  List<Item>? _grouped;
+  Map<String, List<Item>> _groups = {};
+
+  List<Item> items(String kind) {
+    final source = library.files[kind] ?? const <Item>[];
+    final key = (source, sort, query);
+    final saved = _sorted[kind];
+    if (saved != null && saved.$1 == key) return saved.$2;
+    final text = query.toLowerCase();
+    final list = sorted(
+        source.where((i) =>
+            (widget.folder == null || File(i.path).parent.path == widget.folder) &&
+            (text.isEmpty || i.name.toLowerCase().contains(text))),
+        sort);
+    _sorted[kind] = (key, list);
+    return list;
+  }
 
   void tapRow(Item i, String kind) =>
       openAny(context, i.path, [for (final x in items(kind)) x.path]);
@@ -124,22 +138,22 @@ class _LibraryState extends State<LibraryPage> with TickerProviderStateMixin {
       );
 
   Widget photos(List<Item> list) {
-    final groups = <String, List<Item>>{};
-    final dated = sort == 'Newest' || sort == 'Oldest';
-    for (final i in list) {
-      groups.putIfAbsent(dated ? dayName(i.date) : sort, () => []).add(i);
+    if (!identical(list, _grouped)) {
+      final dated = sort == 'Newest' || sort == 'Oldest';
+      _groups = {};
+      for (final i in list) {
+        _groups.putIfAbsent(dated ? dayName(i.date) : sort, () => []).add(i);
+      }
+      _grouped = list;
     }
+    final groups = _groups;
     return CustomScrollView(slivers: [
       for (final g in groups.entries) ...[
         SliverToBoxAdapter(
             child: ListTile(
                 title: Text('${g.key}, ${g.value.length} items'),
                 trailing: TextButton(
-                    onPressed: () {
-                      for (final i in g.value) {
-                        if (!library.selected.containsKey(i.path)) library.toggle(i.path, i.size);
-                      }
-                    },
+                    onPressed: () => library.selectAll(g.value),
                     child: const Text('Select all')))),
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 8),

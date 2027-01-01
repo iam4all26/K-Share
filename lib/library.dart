@@ -116,6 +116,13 @@ class Library extends ChangeNotifier {
     notifyListeners();
   }
 
+  void selectAll(List<Item> items) {
+    for (final i in items) {
+      selected[i.path] = i.size;
+    }
+    notifyListeners();
+  }
+
   void clear() {
     selected.clear();
     notifyListeners();
@@ -141,11 +148,12 @@ class Library extends ChangeNotifier {
     }
     final found = <String, List<Item>>{for (final k in kinds.keys) k: <Item>[]};
     final queue = [Directory(root)];
-    var folders = 0;
+    final since = Stopwatch()..start();
     final first = files.values.every((l) => l.isEmpty);
     while (queue.isNotEmpty) {
       // On the first scan, show files as they are found.
-      if (first && ++folders % 40 == 0) {
+      if (first && since.elapsedMilliseconds > 2000) {
+        since.reset();
         files.addAll({for (final e in found.entries) e.key: List.of(e.value)});
         notifyListeners();
       }

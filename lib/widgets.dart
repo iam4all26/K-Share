@@ -1,7 +1,6 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:kshare_apps/kshare_apps.dart';
 import 'library.dart';
+import 'thumb.dart';
 import 'main.dart';
 import 'transfer.dart';
 import 'web.dart';
@@ -32,17 +31,8 @@ Widget preview(String path) {
       ),
   };
   final fallback = ColoredBox(color: color.withAlpha(35), child: Icon(icon, color: color));
-  if (isKind('Photos')) {
-    return Image.file(File(path),
-        fit: BoxFit.cover, cacheWidth: 240, errorBuilder: (_, __, ___) => fallback);
-  }
-  if (!isKind('Videos')) return fallback;
-  return FutureBuilder<Object?>(
-    future: library.thumbs.putIfAbsent(path, () => videoThumbnail(path)),
-    builder: (_, s) => s.data == null
-        ? fallback
-        : Image.memory(s.data as dynamic, fit: BoxFit.cover, gaplessPlayback: true),
-  );
+  if (isKind('Photos') || isKind('Videos')) return Thumb(path, fallback: fallback);
+  return fallback;
 }
 
 Widget tick(bool on) => Icon(on ? Icons.check_circle : Icons.circle_outlined,

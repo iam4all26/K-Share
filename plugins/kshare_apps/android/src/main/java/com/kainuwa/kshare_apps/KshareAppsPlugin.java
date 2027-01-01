@@ -24,7 +24,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class KshareAppsPlugin implements FlutterPlugin {
-    private final ExecutorService pool = Executors.newFixedThreadPool(2);
+    private final ExecutorService pool = Executors.newFixedThreadPool(3);
     private final Handler main = new Handler(Looper.getMainLooper());
     private MethodChannel channel;
 
@@ -51,7 +51,7 @@ public class KshareAppsPlugin implements FlutterPlugin {
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     value = null;
                 } else if (call.method.equals("duration")) value = duration((String) call.arguments);
-                else value = thumb((String) call.arguments);
+                else value = cachedThumb(context, (String) call.arguments);
                 main.post(() -> result.success(value));
             } catch (Exception e) {
                 main.post(() -> result.error("kshare", e.toString(), null));
@@ -108,6 +108,49 @@ public class KshareAppsPlugin implements FlutterPlugin {
         } finally {
             r.release();
         }
+    }
+
+    private byte[] cachedThumb(Context context, String path) throws Exception {
+        File source = new File(path);
+        File dir = new File(context.getCacheDir(), "thumbs");
+        dir.mkdirs();
+        File saved = new File(dir, Integer.toHexString(path.hashCode()) + "_" + source.lastModified());
+        if (saved.length() > 0) {
+            byte[] data = new byte[(int) saved.length()];
+            try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(saved))) {
+                in.readFully(data);
+            }
+            return data;
+        }
+        String ext = path.substring(path.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT);
+        boolean image = java.util.Arrays.asList("jpg", "jpeg", "png", "gif", "webp", "heic", "bmp").contains(ext);
+        byte[] data = image ? picture(path) : thumb(path);
+        if (data != null) {
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(saved)) {
+                out.write(data);
+            }
+        }
+        return data;
+    }
+
+    private byte[] picture(String path) throws Exception {
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        android.graphics.BitmapFactory.decodeFile(path, o);
+        o.inSampleSize = 1;
+        while (Math.min(o.outWidth, o.outHeight) / (o.inSampleSize * 2) >= 200) o.inSampleSize *= 2;
+        o.inJustDecodeBounds = false;
+        Bitmap b = android.graphics.BitmapFactory.decodeFile(path, o);
+        if (b == null) return null;
+        int turn = new android.media.ExifInterface(path).getAttributeInt("Orientation", 1);
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        if (turn == 3) m.postRotate(180);
+        else if (turn == 6) m.postRotate(90);
+        else if (turn == 8) m.postRotate(270);
+        float scale = Math.min(1f, 240f / Math.min(b.getWidth(), b.getHeight()));
+        m.postScale(scale, scale);
+        return bytes(Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true),
+                Bitmap.CompressFormat.JPEG);
     }
 
     private byte[] thumb(String path) throws Exception {
