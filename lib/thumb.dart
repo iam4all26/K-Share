@@ -4,12 +4,12 @@ import 'package:kshare_apps/kshare_apps.dart';
 
 /// Loads small thumbnails a few at a time, newest request first.
 /// Anything scrolled off screen is dropped from the queue.
-class Thumb extends StatefulWidget {
-  const Thumb(this.path, {super.key, required this.fallback});
+class FileThumb extends StatefulWidget {
+  const FileThumb(this.path, {super.key, required this.fallback});
   final String path;
   final Widget fallback;
   @override
-  State<Thumb> createState() => _ThumbState();
+  State<FileThumb> createState() => _ThumbState();
 }
 
 final _cache = <String, Uint8List?>{};
@@ -32,7 +32,7 @@ void _pump() {
   }
 }
 
-class _ThumbState extends State<Thumb> {
+class _ThumbState extends State<FileThumb> {
   void refresh() => setState(() {});
 
   void request() {
@@ -48,7 +48,7 @@ class _ThumbState extends State<Thumb> {
   }
 
   @override
-  void didUpdateWidget(Thumb old) {
+  void didUpdateWidget(FileThumb old) {
     super.didUpdateWidget(old);
     if (old.path != widget.path) {
       _queue.remove(this);

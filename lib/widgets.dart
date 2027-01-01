@@ -31,7 +31,7 @@ Widget preview(String path) {
       ),
   };
   final fallback = ColoredBox(color: color.withAlpha(35), child: Icon(icon, color: color));
-  if (isKind('Photos') || isKind('Videos')) return Thumb(path, fallback: fallback);
+  if (isKind('Photos') || isKind('Videos')) return FileThumb(path, fallback: fallback);
   return fallback;
 }
 

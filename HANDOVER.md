@@ -145,3 +145,5 @@ Version 2.6.2+20 (k-share-phase20.zip, NOT built or tested). Owner saw lag on a 
 - lib/thumb.dart: thumbnail queue (3 at a time, newest first, off-screen dropped, 500 in memory)
 - Photo and video thumbnails made natively at small size with a disk cache
 - Sorted lists and date groups are cached; one update for Select all; fewer rebuilds during the first scan
+
+Version 2.6.3+21 (k-share-phase21.zip): fixed the 2.6.2 build error (Thumb renamed to FileThumb, clashed with Flutter). Not yet built.
